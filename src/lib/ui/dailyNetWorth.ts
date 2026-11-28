@@ -1,4 +1,4 @@
-import { crossingAmount } from "../insights/netWorth";
+import { crossingAmount, isCoreSweep } from "../insights/netWorth";
 
 /**
  * Net worth DAY by day, for the stretch where every account has a balance:
@@ -86,7 +86,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.l
 function postingLag(
   plan: readonly { id: string; type: string }[],
   days: readonly { day: string; readings: readonly ({ kind: "value"; balance: number } | { kind: string })[] }[],
-  txns: readonly { accountId: string; date: Date; amount: number; flow?: string }[],
+  txns: readonly { accountId: string; date: Date; amount: number; description: string; flow?: string }[],
 ): Map<string, Map<string, number>> {
   const lag = new Map<string, Map<string, number>>();
   const add = (id: string, day: string, amount: number) => {
@@ -104,7 +104,8 @@ function postingLag(
     const rowsOn = new Map<string, number>();
     const transfers: { day: string; amount: number }[] = [];
     for (const t of txns) {
-      if (t.accountId !== p.id) continue;
+      // A core sweep leaves the balance where it was (isCoreSweep): neither a row the day's balance owes nor a transfer.
+      if (t.accountId !== p.id || isCoreSweep(t)) continue;
       const day = t.date.toISOString().slice(0, 10);
       rowsOn.set(day, (rowsOn.get(day) ?? 0) + t.amount);
       if (t.flow === "TRANSFER" && Math.abs(t.amount) >= LAG_MIN) transfers.push({ day, amount: t.amount });

@@ -65,6 +65,26 @@ describe('balanceAt', () => {
     expect(balanceAt(closed, snapshots, txns, utc(2026, 5, 31))).toEqual({ balance: 1_000, estimated: false, known: true });
   });
 
+  // A savings account at a brokerage: the feed's first balance came after its
+  // opening deposits AND the sweep of them into the core fund, which the
+  // balance includes. Rolled through, the sweep read as the money leaving: the
+  // account held the deposit before it opened, and twice it in between.
+  it('rolls a cash balance back through a core sweep as no movement', () => {
+    const savings: AccountData = { id: 'acc1', type: 'DEPOSITORY', balance: 1_500, balanceDate: utc(2026, 7, 14) };
+    const snapshots: SnapshotData[] = [{ accountId: 'acc1', date: utc(2026, 7, 14), balance: 1_500 }];
+    const txns = [
+      txn({ date: utc(2026, 7, 10), amount: 1_200, flow: 'TRANSFER', description: 'TRANSFERRED FROM VS 000-000001-1 (Cash)' }),
+      txn({ date: utc(2026, 7, 10), amount: 300, flow: 'TRANSFER', description: 'Electronic Funds Transfer Received (Cash)' }),
+      txn({ date: utc(2026, 7, 11), amount: -1_500, flow: 'TRANSFER', description: 'PURCHASE INTO CORE ACCOUNT EXAMPLE MONEY MARKET (Cash)' }),
+      txn({ date: utc(2026, 7, 12), amount: 1_500, flow: 'TRANSFER', description: 'REDEMPTION FROM CORE ACCOUNT EXAMPLE MONEY MARKET (Cash)' }),
+      txn({ date: utc(2026, 7, 12), amount: -1_500, flow: 'TRANSFER', description: 'PURCHASE INTO CORE ACCOUNT EXAMPLE MONEY MARKET (Cash)' }),
+    ];
+    expect(balanceAt(savings, snapshots, txns, utc(2026, 6, 30))).toEqual({ balance: 0, estimated: false, known: true });
+    expect(balanceAt(savings, snapshots, txns, utc(2026, 7, 9))).toEqual({ balance: 0, estimated: false, known: true });
+    expect(balanceAt(savings, snapshots, txns, utc(2026, 7, 11))).toEqual({ balance: 1_500, estimated: false, known: true });
+    expect(balanceAt(savings, snapshots, txns, utc(2026, 7, 31))).toEqual({ balance: 1_500, estimated: false, known: true });
+  });
+
   it('rolls a snapshot forward with subsequent transactions', () => {
     const snapshots: SnapshotData[] = [{ accountId: 'acc1', date: utc(2026, 6, 30), balance: 800 }];
     const txns = [

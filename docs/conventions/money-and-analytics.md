@@ -152,6 +152,20 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   sweep that sat unpaired, but reapplying rules never touches a transfer pair,
   so a debit already linked to a sweep stays linked and its deposit stays
   income until that pair is undone.
+  The same sweep on a CASH account (2026-11-28): a savings account opened at
+  the brokerage, typed DEPOSITORY, whose feed began a few days after its
+  opening deposits and their sweep into the core fund. The balance the feed
+  reports INCLUDES the core fund, so the sweep moves nothing, but a cash
+  balance before its first snapshot is rolled back through its rows, and
+  the sweep row read as the whole deposit leaving: the account held its
+  opening balance in every month back to the start of the record, and twice
+  it on the days between, so every past month's net worth rose by the
+  account's size the night it first synced. Fixed by the words again:
+  `isCoreSweep` (netWorth.ts, "purchase into core" and "redemption from
+  core") is skipped when a cash balance rolls in either direction, and by
+  the daily line's postingLag, which read the balance against the day's
+  rows the same way. Market figures never moved: the account is not an
+  investment account. Insights regenerate with the next sync.
 - Anomaly baselines use only periods where the category actually had spending
   (`anomalies.ts`). Counting empty periods as $0 makes the median 0 for any
   category whose data starts partway through history — which, with accounts

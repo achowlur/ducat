@@ -66,6 +66,12 @@ Both print the current state when run with no flags; read that listing before
 adding, because re-adding an existing goal creates a duplicate rather than
 being ignored.
 
+When an account you count as cash stops being cash (you moved its cash to a
+savings account and what is left is invested), END it rather than removing it:
+`npm run accounts:cash -- --until=<account> --day=<last day it held the cash>`
+prints the change, and `--apply` writes it. Its earlier months stay cash in the
+goals; removing it would count them as invested.
+
 ## Running local + cloud: the two-database model
 
 If you deployed to your own cloud ([DEPLOY.md](../DEPLOY.md)), there are two

@@ -28,6 +28,9 @@ import { ofType, type InsightLike } from "./insightRows";
 import { growthBetween, type NetWorthPoint } from "./netWorthGrowth";
 import { assessNetWorthGoal, parseNetWorthGoal, type NetWorthGoalAssessment } from "./netWorthGoal";
 import { parseNewPay, payLevels } from "./payLevel";
+import { formerCashId, withCashHistory } from "./cashHistory";
+import { netWorthMonth } from "./goalInputs";
+import type { CashEntry } from "./liquidity";
 import { spendingBreakdown } from "./spendingBreakdown";
 
 /** The recap speaks on days 1 to 7 of a month (UTC, like every period key). */
@@ -105,6 +108,8 @@ export interface RecapInput {
   accounts: { id: string; name: string; type: string; balance: number }[];
   /** Accounts the operator counts as cash, by id, resolved by liquidity.countsAsCash. */
   cashAccountIds: ReadonlySet<string>;
+  /** Entries that counted as cash until a day now past (cashHistory.endedCashEntries). */
+  cashEnded?: readonly (CashEntry & { until: string })[];
   /** Where each account's records begin (recentMonths' coverage input). */
   firstRecords: readonly (Date | null)[];
   settings: RecapSettings;
@@ -198,16 +203,13 @@ export function buildMonthRecap(input: RecapInput): MonthRecap | null {
 
   // Complete month-ends oldest first, as /insights reads them.
   const growthRows = ofType<NetWorthGrowthPayload>(rows, "NET_WORTH_GROWTH").filter((r) => r.period < current);
-  const months = growthRows.map(({ period: p, payload }) => ({
-    period: p,
-    value: payload.netWorth,
-    estimated: payload.estimatedAccountIds.length > 0,
-    leftOut: payload.excludedAccountIds ?? [],
-    marketGains: payload.marketGains ?? null,
-    byAccount: payload.byAccount ?? null,
-    flowsByAccount: payload.investmentFlowsByAccount ?? null,
-    interestByAccount: payload.interestByAccount ?? null,
-  }));
+  // An account that was cash until a past day reads as cash in the months before it (cashHistory.ts).
+  const ended = (input.cashEnded ?? []).filter((e) => !input.cashAccountIds.has(e.id));
+  const months = withCashHistory(growthRows.map(netWorthMonth), ended);
+  const formerCash = ended.flatMap((e) => {
+    const a = accounts.find((x) => x.id === e.id);
+    return a === undefined ? [] : [{ id: formerCashId(a.id), name: a.name }];
+  });
   const at = months.findIndex((m) => m.period === period);
   let netWorth: RecapNetWorth | null = null;
   if (at > 0 && months[at - 1].period === previousPeriodKey(period)) {
@@ -241,7 +243,7 @@ export function buildMonthRecap(input: RecapInput): MonthRecap | null {
         liveNetWorth: accounts.reduce((sum, a) => sum + a.balance, 0),
         months,
         investedIds: new Set(accounts.filter((a) => a.type === "INVESTMENT" && !input.cashAccountIds.has(a.id)).map((a) => a.id)),
-        cashAccounts: cash.map((a) => ({ id: a.id, name: a.name })),
+        cashAccounts: [...cash.map((a) => ({ id: a.id, name: a.name })), ...formerCash],
         liveCash: cash.map((a) => ({ id: a.id, balance: a.balance })),
         monthlySpending: complete.map((r) => r.payload.spending),
         oneOffs: Object.fromEntries(complete.map((r) => [r.period, r.payload.oneOffPay ?? []])),

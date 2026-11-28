@@ -44,12 +44,27 @@ export function marketDaySnapshots(
 }
 
 /**
+ * A brokerage's sweep of cash into or out of its core money-market fund
+ * ("PURCHASE INTO CORE ACCOUNT", "REDEMPTION FROM CORE ACCOUNT"). On a cash
+ * account held at a brokerage the balance the feed reports INCLUDES the core
+ * fund, so the sweep moves nothing: the row is the same dollars changing
+ * shelf. Rolled through like any other row, a savings account whose first
+ * balance came after its opening deposit and sweep (+24,000, -24,000 swept)
+ * read as holding the 24,000 for its whole history, every month before it
+ * opened, and twice it on the days between.
+ */
+const CORE_SWEEP = /\b(purchase into core|redemption from core)\b/i;
+export function isCoreSweep(t: Pick<TxnData, 'description'>): boolean {
+  return CORE_SWEEP.test(t.description);
+}
+
+/**
  * Balance of one account at instant `at` (exclusive of transactions after it).
  *
  * Preferred source: the latest BalanceSnapshot at or before `at`, rolled
  * forward with the account's transactions between the snapshot and `at`.
  * Before a cash account's first snapshot, the EARLIEST one after `at` rolled
- * back the same way: a statement's close and the rows that led to it are
+ * back the same way (a core sweep, isCoreSweep, moves nothing either way): a statement's close and the rows that led to it are
  * one record whichever way it is read (a closed account's closing zero and
  * its complete export give every month before it exactly). Only with no
  * snapshot at all does the account's current balance/balanceDate stand in,
@@ -160,7 +175,7 @@ export function balanceAt(
   const hi = Math.max(anchor.date.getTime(), at.getTime());
   const forward = anchor.date.getTime() <= at.getTime();
   for (const t of txns) {
-    if (t.accountId !== account.id) continue;
+    if (t.accountId !== account.id || isCoreSweep(t)) continue;
     const ts = t.date.getTime();
     if (ts <= lo || ts > hi) continue;
     balance += forward ? t.amount : -t.amount;

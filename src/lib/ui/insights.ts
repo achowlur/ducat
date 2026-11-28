@@ -1,4 +1,4 @@
-import { localToday } from "./format";
+import { isoDate, localToday } from "./format";
 import type {
   AnomalyPayload,
   CashFlowTrendPayload,
@@ -34,7 +34,8 @@ import { periodCoverage, type PeriodCoverage } from "../insights/coverage";
 import type { RecentMonths } from "../insights/recentMonths";
 import { periodEndExclusive, periodKey, periodStart } from "../insights/periods";
 import { tripsForPeriod, type TripRow } from "./trips";
-import { readCashAccountIds } from "./liquidity";
+import { endedCashEntries } from "./cashHistory";
+import { cashIdsOn, readCashEntries } from "./liquidity";
 import { fundGrowthOver, fundHistory } from "./goalFunds";
 import {
   NET_WORTH_GOAL_KEY,
@@ -352,7 +353,7 @@ export async function getInsightsPageData(requestedPeriod?: string): Promise<Ins
   // and the page shows one month of them, so it reads the month it expects to
   // land on and fetches another only when the selection lands elsewhere.
   const expected = requestedPeriod !== undefined && /^d{4}-d{2}$/.test(requestedPeriod) ? requestedPeriod : periodKey(now, "MONTH");
-  const [insightRows, registered, settingRows, feedAccountRows, cashIds, taggedRows] = await Promise.all([
+  const [insightRows, registered, settingRows, feedAccountRows, cashEntries, taggedRows] = await Promise.all([
     prisma.insight.findMany({
       where: { OR: [{ type: { not: "ANOMALY" } }, { type: "ANOMALY", period: expected }] },
     }),
@@ -370,7 +371,7 @@ export async function getInsightsPageData(requestedPeriod?: string): Promise<Ins
     // Ordered like set-goals' listing: a cash goal's account names render in
     // declaration-independent order, and unordered findMany is unspecified.
     prisma.account.findMany({ select: { id: true, name: true, balance: true, type: true }, orderBy: { institution: 'asc' } }),
-    readCashAccountIds(prisma),
+    readCashEntries(prisma),
     // Every tagged row, for the TRIPS section — four scalar columns over the
     // few rows that carry a tag, joining the concurrent group (one round
     // trip, no gate: a gate would cost about what it saves).
@@ -620,7 +621,9 @@ export async function getInsightsPageData(requestedPeriod?: string): Promise<Ins
     monthly,
     period,
     accounts: accountRows,
-    cashIds,
+    // Cash as of today, and what counted as cash until a day now past (cashHistory.ts).
+    cashIds: cashIdsOn(cashEntries, isoDate(now)),
+    cashEnded: endedCashEntries(cashEntries, isoDate(now)),
     firstTransactions: accountCoverage.map((a) => a.firstTransaction),
     newPay: parseNewPay(settingValue(NEW_PAY_KEY)),
   });

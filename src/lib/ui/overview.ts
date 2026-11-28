@@ -10,7 +10,8 @@
  * emphasis. The full recurring roster and its annualised total live on
  * /insights now; nothing was dropped.
  */
-import { localToday } from "./format";
+import { isoDate, localToday } from "./format";
+import { endedCashEntries } from "./cashHistory";
 import {
   ACCOUNT_NAMES_KEY,
   HIDDEN_ON_OVERVIEW_KEY,
@@ -28,8 +29,9 @@ import { pendingPackRules } from "../sync/rulePack";
 import type { ProviderHealth } from "../health/types";
 import {
   computeRunway,
+  cashIdsOn,
   countsAsCash,
-  readCashAccountIds,
+  readCashEntries,
   summariseBalances,
   type BalanceSummary,
   type Runway,
@@ -217,7 +219,7 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
     uncategorizedRows,
     lastOk,
     health,
-    cashAccountIds,
+    cashEntries,
     packDrift,
     firsts,
     settingRows,
@@ -250,7 +252,7 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
       // Overview reads only per-account staleness from this — 'accounts'
       // skips the FRED card's Setting read, a round trip it never renders.
       getProviderHealth(prisma, { ...DEFAULT_HEALTH_OPTIONS, scope: "accounts" }),
-      readCashAccountIds(prisma),
+      readCashEntries(prisma),
       pendingPackRules(prisma),
       // Where each account's records begin, for which months the runway can
       // average: joins the concurrent group, no round trip of its own.
@@ -280,6 +282,9 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
 
   // Printed names and the reader's hidden rows (accountDisplay.ts), from the Settings read above.
   const settingAt = (key: string) => settingRows.find((r) => r.key === key)?.value ?? null;
+  // Cash as of today, and what counted as cash until a day now past (cashHistory.ts).
+  const cashAccountIds = cashIdsOn(cashEntries, isoDate(now));
+  const cashEnded = endedCashEntries(cashEntries, isoDate(now));
   const accountRows = withAccountLabels(feedAccountRows, parseAccountNames(settingAt(ACCOUNT_NAMES_KEY)));
   const hiddenIds = parseHiddenOnOverview(settingAt(HIDDEN_ON_OVERVIEW_KEY));
   const p2pRows = uncategorizedRows.filter(isP2P);
@@ -389,6 +394,7 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
           rows: [...monthly, ...monthlyRows(recapReads)],
           accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, balance: a.balance })),
           cashAccountIds: new Set(accounts.filter((a) => a.isCash).map((a) => a.id)),
+          cashEnded,
           firstRecords: accountCoverageFrom(accountRows, firsts).map((a) => a.firstTransaction),
           settings: {
             netWorthGoal: settingValue(NET_WORTH_GOAL_KEY),
@@ -406,6 +412,7 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
     period: currentPeriod,
     accounts: accountRows,
     cashIds: cashAccountIds,
+    cashEnded,
     firstTransactions: accountCoverageFrom(accountRows, firsts).map((a) => a.firstTransaction),
     newPay: parseNewPay(settingValue(NEW_PAY_KEY)),
   });

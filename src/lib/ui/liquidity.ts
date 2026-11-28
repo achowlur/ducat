@@ -18,6 +18,7 @@
  * by hand to the cloud database.
  */
 import type { PrismaClient } from '../../generated/prisma/client';
+import { localDayKey } from '../displayZone';
 
 export const CASH_ACCOUNTS_KEY = 'cash.additionalAccountIds';
 
@@ -71,15 +72,56 @@ export function debtNote(debtAccounts: number, loanAccounts: number): string {
     .join(' · ');
 }
 
-export async function readCashAccountIds(prisma: PrismaClient): Promise<string[]> {
-  const row = await prisma.setting.findUnique({ where: { key: CASH_ACCOUNTS_KEY } });
-  if (row === null) return [];
+/**
+ * One account the operator counts as cash. `until` is the last day (a
+ * YYYY-MM-DD key) it did: an account whose cash moved out and whose
+ * remainder is invested counts as cash through that day and as invested
+ * after it, so month-ends before keep it in the cash a goal measures
+ * (ui/cashHistory.ts) while today's figures do not.
+ */
+export interface CashEntry {
+  id: string;
+  until: string | null;
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The stored value: plain ids (no end) and `{ id, until }` entries. Anything else is skipped. */
+export function parseCashEntries(value: string | null): CashEntry[] {
+  if (value === null) return [];
   try {
-    const parsed: unknown = JSON.parse(row.value);
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((v): CashEntry[] => {
+      if (typeof v === 'string') return [{ id: v, until: null }];
+      if (typeof v !== 'object' || v === null) return [];
+      const { id, until } = v as { id?: unknown; until?: unknown };
+      if (typeof id !== 'string') return [];
+      return [{ id, until: typeof until === 'string' && DAY_KEY.test(until) ? until : null }];
+    });
   } catch {
     return []; // a corrupted setting must not take the page down
   }
+}
+
+/** Stored back in the shape read: a plain id while it has no end. */
+export function serialiseCashEntries(entries: readonly CashEntry[]): string {
+  return JSON.stringify(entries.map((e) => (e.until === null ? e.id : { id: e.id, until: e.until })));
+}
+
+/** The accounts counted as cash on `day` (a YYYY-MM-DD key): every entry not yet ended. */
+export function cashIdsOn(entries: readonly CashEntry[], day: string): string[] {
+  return entries.filter((e) => e.until === null || day <= e.until).map((e) => e.id);
+}
+
+export async function readCashEntries(prisma: PrismaClient): Promise<CashEntry[]> {
+  const row = await prisma.setting.findUnique({ where: { key: CASH_ACCOUNTS_KEY } });
+  return parseCashEntries(row?.value ?? null);
+}
+
+/** The accounts counted as cash TODAY, the reader's local day. */
+export async function readCashAccountIds(prisma: PrismaClient, today: string = localDayKey(new Date())): Promise<string[]> {
+  return cashIdsOn(await readCashEntries(prisma), today);
 }
 
 export function countsAsCash(account: BalanceLike, extraIds: readonly string[]): boolean {

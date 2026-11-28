@@ -287,6 +287,29 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   `npm run accounts:cash`) answers only the first. It is a Setting and not a
   column because it is per-instance operator config and a schema change has to
   be applied to the cloud database by hand.
+- An entry can END (2026-11-28): `{ id, until }` beside the plain ids,
+  written by `accounts:cash -- --until=<account> --day=YYYY-MM-DD`. The case
+  was an investment account counted as cash whose owner bought one stock with
+  part of it and, days later, moved the rest of the cash to a new savings
+  account at the same brokerage, cash by type. Left as it was, the stock
+  counted as cash and its fall read as cash falling. Taken out
+  (`--remove`), the definition being TODAY's rewrote every earlier month:
+  the account's cash months turned invested, the cash goal's record lost
+  them, and the month the cash moved read as money taken out of
+  investments. Ended, it is cash through the day its cash LEFT and invested
+  after, and every goal reads that through ids alone (ui/cashHistory.ts):
+  months ending on or before the day carry it under a second id, its cash
+  side, which joins the cash fund and the cash yield; the month the day
+  falls in keeps its month-end value invested (the cash had gone) and puts
+  its flows and earnings with the cash. Rejected: splitting the account into
+  a fixed cash part and an invested rest from the purchase day. Every goal
+  reads month-ends, which the end date already gets exactly right; the
+  split would have taught every cash reader a dated partial balance to
+  count one purchase in one month's "invested" figure, which the goal reads
+  as the middle of three months anyway. Caught on the demo before it
+  shipped: the idle-cash line chose from the yield's accounts, the ended one
+  among them, and named it as cash "earning nothing" while it held none;
+  idleCashAt now names, and suggests, only accounts that are cash today.
 - `npm run goals -- --add` is NOT idempotent, and the duplicate it makes is
   quiet: slugs dedupe ("house-deposit-2") but CONTENT does not, so re-adding
   an existing goal doubles it and the same dollars count toward both. The

@@ -523,8 +523,25 @@ describe('idle cash', () => {
     expect(idle.yearly).toBeCloseTo(445.4, 2);
   });
 
+  // An account counted as cash until a past day (cashHistory.ts) is in the
+  // yield, weighed by its months as cash, but holds nothing today and can take
+  // nothing in: it is never named as idle, nor as where to move the cash.
+  it('names only accounts that are cash today', () => {
+    const withFormer = {
+      ...cash,
+      accounts: [
+        ...cash.accounts,
+        { id: 'brk:cash', name: 'Brokerage', nominalPct: 0, share: 0, habitShare: 0.2 },
+        { id: 'old:cash', name: 'Old money market', nominalPct: 4.5, share: 0, habitShare: 0.1 },
+      ],
+    };
+    const idle = idleCashAt(withFormer, [{ id: 'checking', balance: 18000 }, { id: 'mm', balance: 40000 }], spending)!;
+    expect(idle.from).toEqual(['Checking']);
+    expect(idle.to).toEqual({ name: 'Money market', nominalPct: 3.4 });
+  });
+
   it('says nothing under a thousand idle, without an account that pays, or before spending is measured', () => {
-    expect(idleCashAt(cash, [{ id: 'checking', balance: 5500 }], spending)).toBeNull();
+    expect(idleCashAt(cash, [{ id: 'checking', balance: 5500 }, { id: 'mm', balance: 40000 }], spending)).toBeNull();
     expect(idleCashAt({ ...cash, accounts: [cash.accounts[0]] }, [{ id: 'checking', balance: 18000 }], spending)).toBeNull();
     expect(idleCashAt(cash, [{ id: 'checking', balance: 18000 }], [4000, 4000])).toBeNull();
     expect(idleCashAt(null, [{ id: 'checking', balance: 18000 }], spending)).toBeNull();
