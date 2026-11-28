@@ -107,8 +107,12 @@ async function renderOverview() {
   // What "Do this next" leads with is not printed again in the review panel
   // or the accounts' stale alert: one finding, one place on the screen.
   const leadKind = data.nextAction.lead?.kind ?? null;
+  // A hidden account is named nowhere outside /accounts, these warnings included.
   const behind = data.accounts.filter(
-    (a) => (a.stale || a.balanceLagDays >= STALE_DISPLAY_DAYS) && !(leadKind === "stale" && pollsForBalances(a.connectorType)),
+    (a) =>
+      !a.hidden &&
+      (a.stale || a.balanceLagDays >= STALE_DISPLAY_DAYS) &&
+      !(leadKind === "stale" && pollsForBalances(a.connectorType)),
   );
   const reviewItems: ReviewItem[] = [
     ...(data.uncategorizedCount > 0 && leadKind !== "uncategorized"
@@ -293,7 +297,7 @@ async function renderOverview() {
           <div className="mb-3 empty:hidden">
             {leadKind !== "stale" && (
             <StaleAlert
-              accounts={data.accounts.map((a) => ({
+              accounts={data.accounts.filter((a) => !a.hidden).map((a) => ({
                 name: a.name,
                 connectorType: a.connectorType,
                 balanceLagDays: a.balanceLagDays,
@@ -372,7 +376,7 @@ async function renderOverview() {
               to the figure above them, and nothing would say why. */}
           {hiddenCount > 0 && (
             <p className="mt-1.5 text-[0.72rem] text-faint">
-              {hiddenCount === 1 ? "1 account is" : `${hiddenCount} accounts are`} hidden here and still counted in net worth.{" "}
+              {hiddenCount === 1 ? "1 account is" : `${hiddenCount} accounts are`} hidden and still counted in net worth.{" "}
               <Link href="/accounts" className="text-acc hover:underline">
                 Show on Accounts
               </Link>

@@ -132,6 +132,27 @@ describe('buildBudget', () => {
     expect(b.monthlyLimit).toBe(names.reduce((s, _, i) => s + 100 + i * 10, 0));
   });
 
+  // Each spent figure opens the ledger rows it adds up: its categories, its
+  // months and spending only, as every link from a printed figure does.
+  it('links each spent figure to its own rows: the month, the year so far, every folded category', () => {
+    const names = Array.from({ length: 12 }, (_, i) => `C${i}`);
+    const months = [
+      ...history((period) => [
+        ...names.map((n, i) => cat(n, n, 100 + i * 10)),
+        ...(period === '2026-03' ? [cat('t', 'Travel', 1200)] : []),
+      ]),
+      month('2026-10', [cat(null, null, 30), ...names.map((n) => cat(n, n, 10))]),
+    ];
+    const b = buildBudget({ now: NOW, months, firstTransactions: covered, choices: {}, income: null });
+    expect(b.monthly[0].spentHref).toBe('/transactions?period=2026-10&category=C11&flow=SPENDING');
+    expect(b.yearly.find((l) => l.key === 't')!.spentHref).toBe(
+      `/transactions?period=${encodeURIComponent('2026-01..2026-10')}&category=t&flow=SPENDING`,
+    );
+    const other = b.monthly[9];
+    expect(other.folded).toEqual(['C2', 'C1', 'C0', 'Uncategorized']);
+    expect(new URL(other.spentHref, 'http://x').searchParams.get('category')).toBe('C2,C1,C0,uncategorized');
+  });
+
   it('survives no history at all', () => {
     const b = buildBudget({ now: NOW, months: [], firstTransactions: [], choices: {}, income: null });
     expect(b).toMatchObject({ monthly: [], yearly: [], left: 0, perDay: null, toSave: null });

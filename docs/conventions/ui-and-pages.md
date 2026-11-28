@@ -1684,3 +1684,47 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   balances: late, early, over a carry, and a late purchase left alone. The
   monthly figures take month-end snapshots and can carry the same one-day
   double count when a transfer lands on a month's last day; not done here.
+
+- A CASH ACCOUNT OPENED INSIDE THE RECORD (2026-11-28). A savings account
+  opened at a brokerage, its feed's first balance a few days after its
+  opening deposits. The daily line read it as "no balance yet" and left it
+  out, NAMED, on every day before: months of dashed line saying "leaves out
+  one account" over an account that did not exist, while the monthly
+  figures already rolled it back to zero (netWorth.ts). Now a depository or
+  card account whose rows up to its first balance add up to that balance
+  (a core sweep counting nothing) opened from zero, and every day before is
+  read from its rows: zero, then the rows so far (openingOf). Rows that do
+  not reach back to zero mean it held money before the record, and it stays
+  left out and named; an investment account always does, its value moving
+  with the market. The left-out comparison also went from NAMES to ids, so
+  two accounts printing the same label cannot stand in for each other.
+
+- HIDDEN ACCOUNTS ARE NAMED NOWHERE BUT /accounts (2026-11-28). "Hide on
+  Overview" left a closed account's name in a cash goal's fund line ("Old
+  bank + Savings + Checking, less ... on cards") and in every picker; the
+  operator asked for hidden to mean hidden everywhere but /accounts, the
+  money still counted. Asked whether to drop its rows or its money too, the
+  answer was neither: a hidden account's past money is part of past months'
+  net worth and spending, and dropping it would rewrite history. So hidden
+  is a NAME matter: no picker offers it (the ledger's, Trends' "For"), no
+  note, fund line, stale alert or "Do this next" names it, and where money
+  must carry a label (a ledger row, a Trends "by account" group, a left-out
+  month, a health warning) it says "Hidden accounts". The Trends group of
+  them is keyed on the ledger's own account LIST, so its link opens exactly
+  their rows and every total still adds up. Health warnings for one are
+  rebuilt under the label (withHiddenAccounts), never dropped, so a status
+  never changes by hiding. Matching goes by id throughout: hidden accounts
+  share the label, and code that matched by name would merge them.
+
+- A BUDGET'S SPENT FIGURE OPENS ITS ROWS (2026-11-28). The operator wanted a
+  budget category to lead to its transactions. The name already opened the
+  limit editor, so the SPENT figure became the link (BudgetLine.spentHref:
+  its categories, every folded one for Other, the month or a yearly line's
+  year so far, spending only, as every figure's link names its measure).
+  The name and the figure are two controls side by side: a link inside the
+  name's button would be invalid and swallow one tap or the other.
+
+- WHAT CHANGED OPENS ON THIS MONTH (2026-11-28): this month against the same
+  days of last month, the operator's own default; it was last month against
+  the one before. B_DEFAULTS alone changed, the parser and the controls'
+  fallbacks reading it.

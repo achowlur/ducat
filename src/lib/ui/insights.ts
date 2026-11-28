@@ -19,7 +19,7 @@ import { upcomingCommitments, type UpcomingCommitments } from "../health/commitm
 import { getSubscriptionStatuses, matchesSubscription } from "../health/subscriptions";
 import { computePace, isComparableBaseline, type Pace } from "../insights/pace";
 import { anomalyDedupeKey, computeDigest, explainedByOneOffs, type DigestItem } from "../insights/digest";
-import { GOAL_RATE_MONTHS, parseGoals, SAVINGS_GOALS_KEY, type GoalAssessment } from "../insights/goals";
+import { GOAL_RATE_MONTHS, parseGoals, SAVINGS_GOALS_KEY, shownGoals, type GoalAssessment } from "../insights/goals";
 import {
   assessReadiness,
   HOUSE_READINESS_KEY,
@@ -51,7 +51,14 @@ import { selectPeriod } from "./periodNav";
 import { isCancelled, parseDecisions, riseKept, RECURRING_DECISIONS_KEY, type Decisions } from "./recurringDecisions";
 import { recurringAlertsFor, yourShare, type RecurringAlert } from "./recurringAlerts";
 import { higherThan, money, monthLabel, shortDate, shortDateYear, titleCase } from "./format";
-import { ACCOUNT_NAMES_KEY, parseAccountNames, withAccountLabels } from "../accountDisplay";
+import {
+  ACCOUNT_NAMES_KEY,
+  HIDDEN_ON_OVERVIEW_KEY,
+  parseAccountNames,
+  parseHiddenOnOverview,
+  withAccountLabels,
+  withHiddenLabel,
+} from "../accountDisplay";
 
 export interface InsightRow {
   id: string;
@@ -151,6 +158,8 @@ export interface InsightsPageData {
   projectionWindow: RecentMonths | null;
   /** Each savings goal's fund at past month-ends, by goal id, for its chart; empty for a past month. */
   goalHistory: Record<string, { period: string; value: number }[]>;
+  /** Savings goals the operator hid ("Hide goal"): named on one quiet line with a way back, drawn nowhere. */
+  hiddenGoals: { id: string; name: string }[];
   /**
    * Trip/project groups with activity in the VIEWED period — facts (portion,
    * running net, span, link), never analytics: the figures are plain sums of
@@ -362,7 +371,20 @@ export async function getInsightsPageData(requestedPeriod?: string): Promise<Ins
     // statement — on Turso the count of round trips is the cost, so four
     // findUniques would pay for three reads nobody needs.
     prisma.setting.findMany({
-      where: { key: { in: [SAVINGS_GOALS_KEY, NET_WORTH_GOAL_KEY, HOUSE_READINESS_KEY, MORTGAGE_RATE_KEY, NEW_PAY_KEY, RECURRING_DECISIONS_KEY, ACCOUNT_NAMES_KEY] } },
+      where: {
+        key: {
+          in: [
+            SAVINGS_GOALS_KEY,
+            NET_WORTH_GOAL_KEY,
+            HOUSE_READINESS_KEY,
+            MORTGAGE_RATE_KEY,
+            NEW_PAY_KEY,
+            RECURRING_DECISIONS_KEY,
+            ACCOUNT_NAMES_KEY,
+            HIDDEN_ON_OVERVIEW_KEY,
+          ],
+        },
+      },
     }),
     // Balances for the goal funds. Unconditional rather than gated on the
     // setting existing: a gate costs about its own round trip anyway, and
@@ -383,8 +405,12 @@ export async function getInsightsPageData(requestedPeriod?: string): Promise<Ins
     }),
   ]);
   const settingValue = (key: string) => settingRows.find((r) => r.key === key)?.value ?? null;
-  // Goal funds name their accounts as the reader named them (accountDisplay.ts).
-  const accountRows = withAccountLabels(feedAccountRows, parseAccountNames(settingValue(ACCOUNT_NAMES_KEY)));
+  // Goal funds name their accounts as the reader named them, a hidden one
+  // under the shared label and left out of every list of names (accountDisplay.ts).
+  const accountRows = withHiddenLabel(
+    withAccountLabels(feedAccountRows, parseAccountNames(settingValue(ACCOUNT_NAMES_KEY))),
+    parseHiddenOnOverview(settingValue(HIDDEN_ON_OVERVIEW_KEY)),
+  );
   // What the operator answered on Recurring charges' alerts: a cancelled plan
   // is treated as a lapsed one everywhere below.
   const decisions = parseDecisions(settingValue(RECURRING_DECISIONS_KEY));
@@ -616,7 +642,12 @@ export async function getInsightsPageData(requestedPeriod?: string): Promise<Ins
   // Complete months only — the period on screen is the current one whenever
   // this runs, so everything before it is complete. What the goals stand on
   // is built once (goalInputs.ts), as Overview builds it for "Do this next".
-  const declaredGoals = parseGoals(settingValue(SAVINGS_GOALS_KEY));
+  // A hidden goal stays declared and is drawn nowhere, its house readiness included.
+  const allGoals = parseGoals(settingValue(SAVINGS_GOALS_KEY));
+  const declaredGoals = shownGoals(allGoals);
+  const hiddenGoals = viewingCurrentPeriod
+    ? allGoals.filter((g) => g.hidden === true).map((g) => ({ id: g.id, name: g.name }))
+    : [];
   const inputs = goalInputs({
     monthly,
     period,
@@ -769,6 +800,7 @@ export async function getInsightsPageData(requestedPeriod?: string): Promise<Ins
     netWorthGoal,
     projectionWindow: viewingCurrentPeriod ? projectionWindow : null,
     goalHistory,
+    hiddenGoals,
     trips,
     emptyPeriod: inPeriod.length === 0,
     spent:

@@ -1,3 +1,4 @@
+import { HIDDEN_ACCOUNTS_LABEL } from "../accountDisplay";
 import { round2 } from "../insights/stats";
 import type { PayItem } from "../../types/contracts";
 import type { PayChange, PayLevels, PendingPay } from "./payLevel";
@@ -213,7 +214,11 @@ export function idleCashAt(
   // can take nothing in.
   const liveBalance = (id: string) => live.find((l) => l.id === id)?.balance;
   const best = cash.accounts.reduce<CashYield["accounts"][number] | null>(
-    (top, a) => (a.nominalPct > 0 && liveBalance(a.id) !== undefined && (top === null || a.nominalPct > top.nominalPct) ? a : top),
+    // A hidden account (accountDisplay.ts) is never where to move money: it is named nowhere.
+    (top, a) =>
+      a.nominalPct > 0 && liveBalance(a.id) !== undefined && a.name !== HIDDEN_ACCOUNTS_LABEL && (top === null || a.nominalPct > top.nominalPct)
+        ? a
+        : top,
     null,
   );
   const idleAccounts = cash.accounts.filter((a) => a.nominalPct === 0 && (liveBalance(a.id) ?? 0) > 0);
@@ -229,7 +234,7 @@ export function idleCashAt(
     held,
     buffer,
     idle,
-    from: idleAccounts.map((a) => a.name),
+    from: [...new Set(idleAccounts.map((a) => a.name))],
     fromIds: idleAccounts.map((a) => a.id),
     to: { name: best.name, nominalPct: best.nominalPct },
     yearly: round2(idle * (best.nominalPct / 100)),

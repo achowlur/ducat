@@ -1,6 +1,7 @@
 import type { PrismaClient } from '../../generated/prisma/client';
 import { MORTGAGE_RATE_KEY, parseMortgageRate, type StoredMortgageRate } from '../rates/mortgageRate';
 import { PROVIDER_TRUST_CARDS } from './providers';
+import { HIDDEN_ACCOUNTS_LABEL } from '../accountDisplay';
 import type {
   GappedAccountSignal,
   LastSyncInfo,
@@ -276,6 +277,24 @@ function deriveStatus(
   if (reasons.length === 0) reasons.push('All signals normal');
   reasons.push(...notices);
   return { status, reasons };
+}
+
+/**
+ * Health as a page prints it outside /accounts: a HIDDEN account's warnings
+ * stand, under the shared label rather than its name (accountDisplay.ts), so
+ * the status and every other reason are exactly what they were.
+ */
+export function withHiddenAccounts(health: ProviderHealth[], hidden: ReadonlySet<string>): ProviderHealth[] {
+  if (hidden.size === 0) return health;
+  return health.map((h) => {
+    const touched = h.staleAccounts.some((s) => hidden.has(s.accountId)) || h.gappedAccounts.some((g) => hidden.has(g.accountId));
+    if (!touched) return h;
+    const label = <T extends { accountId: string; accountName: string }>(x: T): T =>
+      hidden.has(x.accountId) ? { ...x, accountName: HIDDEN_ACCOUNTS_LABEL } : x;
+    const staleAccounts = h.staleAccounts.map(label);
+    const gappedAccounts = h.gappedAccounts.map(label);
+    return { ...h, staleAccounts, gappedAccounts, ...deriveStatus(h.lastSync, h.syncOverdue, staleAccounts, gappedAccounts) };
+  });
 }
 
 /**

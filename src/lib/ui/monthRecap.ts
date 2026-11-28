@@ -18,7 +18,7 @@ import type {
   NetWorthGrowthPayload,
   SpendingByCategoryPayload,
 } from "../../types/contracts";
-import { assessGoals, GOAL_RATE_MIN_MONTHS, monthsAfterTarget, parseGoals, type GoalAssessment } from "../insights/goals";
+import { assessGoals, GOAL_RATE_MIN_MONTHS, monthsAfterTarget, parseGoals, shownGoals, type GoalAssessment } from "../insights/goals";
 import { previousPeriodKey, periodKey } from "../insights/periods";
 import { P2P_UNREVIEWED_ID } from "../p2p";
 import { recentMonths } from "../insights/recentMonths";
@@ -251,7 +251,7 @@ export function buildMonthRecap(input: RecapInput): MonthRecap | null {
       }),
     );
   } else {
-    const declared = parseGoals(settings.savingsGoals);
+    const declared = shownGoals(parseGoals(settings.savingsGoals));
     if (declared.length > 0) {
       const window = recentMonths(complete.map((r) => r.period), input.firstRecords);
       const regular = (r: { period: string; payload: CashFlowTrendPayload }) =>

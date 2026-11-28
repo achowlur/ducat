@@ -38,14 +38,14 @@ export function CoverageNotice({ coverage }: { coverage: PeriodCoverage | null }
       {absent.length > 0 && (
         <>
           {" "}
-          {list(absent.map((g) => g.name))} {absent.length === 1 ? "has" : "have"} none of it, so spending and
+          {list([...new Set(absent.map((g) => g.name))])} {absent.length === 1 ? "has" : "have"} none of it, so spending and
           cash flow are understated by an unknown amount.
         </>
       )}
       {partial.length > 0 && (
         <>
           {" "}
-          {list(partial.map((g) => g.name))} started part-way through, contributing{" "}
+          {list([...new Set(partial.map((g) => g.name))])} started part-way through, contributing{" "}
           <span className="font-money tabular">{money(contributedByPartial)}</span>, counted in full here,
           but earlier months have none of it.
         </>
@@ -66,7 +66,7 @@ export function CoverageNotice({ coverage }: { coverage: PeriodCoverage | null }
           </summary>
           <ul className="mt-1 grid gap-0.5">
             {gaps.map((g) => (
-              <li key={g.name} className="flex gap-2">
+              <li key={g.accountId} className="flex gap-2">
                 <span aria-hidden="true">·</span>
                 <span>
                   {g.name}:{" "}

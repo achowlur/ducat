@@ -59,7 +59,8 @@ export type ExploreShow = Measure | "both";
  * its default and the page it then asks for always agree. Build your own
  * opens on income by month, this year so far, at the operator's choice.
  */
-export const B_DEFAULTS = { span: "1m", by: "category", show: "spending" } as const;
+/** What changed opens on this month against the same days of last month (operator, 2026-11-28). */
+export const B_DEFAULTS = { span: "mtd", by: "category", show: "spending" } as const;
 export const E_DEFAULTS = { show: "income", by: "month", over: "ytd" } as const;
 
 export interface TrendsParams {

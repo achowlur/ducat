@@ -11,6 +11,7 @@ import { ASSUMED_CHIP, CHIP, FIELD_LABEL, PageTitle, PROJECTED_CHIP, SectionTitl
 import { RecurringAlerts } from "../../components/RecurringAlerts";
 import { NetWorthGoalPanel } from "../../components/NetWorthGoalPanel";
 import { SavingsGoalCard } from "../../components/goals/SavingsGoalCard";
+import { HiddenGoals, HideGoalButton } from "../../components/goals/GoalVisibility";
 import { Fig, Lead } from "../../components/ui/figure";
 import { BAND_MONTHS, type Pace } from "../../lib/insights/pace";
 import { OverPaceAlert } from "../../components/OverPaceAlert";
@@ -564,7 +565,7 @@ async function renderInsights({
       {/* GOALS: every declared target in one place. The net worth goal leads,
           the long view; house readiness rides directly under the goal that
           funds it. */}
-      {(data.netWorthGoal !== null || data.goals.length > 0) && (
+      {(data.netWorthGoal !== null || data.goals.length > 0 || data.hiddenGoals.length > 0) && (
         <section>
           <SectionTitle>Goals</SectionTitle>
           {data.netWorthGoal !== null && (
@@ -592,6 +593,7 @@ async function renderInsights({
                   />
                 </div>
               )}
+              <HideGoalButton id={g.goal.id} name={g.goal.name} />
             </div>
           ))}
           {data.goals.filter((g) => g.landsMonth !== null).length >= 2 && (
@@ -599,6 +601,7 @@ async function renderInsights({
               Each savings date assumes the full savings rate goes to that goal.
             </p>
           )}
+          <HiddenGoals goals={data.hiddenGoals} />
         </section>
       )}
 

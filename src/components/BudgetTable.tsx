@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { saveBudgetEdit } from "../app/budget/actions";
@@ -14,7 +15,7 @@ import { CHIP, COLUMN_HEADER, CONTROL } from "./ui/headings";
  * (the bar is the limit), and ONE figure on the right, what is left, below
  * zero in the warning ink. A TOTAL row at the foot. Tapping a name opens that
  * row's limit; a save refreshes the page, which recomputes every figure on
- * the server.
+ * the server. Tapping the spent figure opens the transactions it adds up.
  */
 export function BudgetTable({ lines, swatches }: { lines: BudgetLine[]; swatches?: Record<string, string> }) {
   const spent = lines.reduce((s, l) => s + l.spent, 0);
@@ -72,8 +73,24 @@ function Remaining({ left, strong = false }: { left: number; strong?: boolean })
   );
 }
 
-/** Swatch, name and status chip with spent of limit over the bar's end, then the bar. */
-function NameBlock({ line, swatch }: { line: BudgetLine; swatch: string | null }) {
+/** The name and its status chip: the editable row wraps them in its button. */
+function NameLabel({ line }: { line: BudgetLine }) {
+  return (
+    <>
+      {line.name}
+      {line.status === "over" && <span className={`${CHIP} bg-warn text-on-warn`}>Over</span>}
+      {line.status === "ahead" && <span className={`${CHIP} bg-warn text-on-warn`}>Ahead</span>}
+    </>
+  );
+}
+
+/**
+ * Swatch, name and status chip with spent of limit over the bar's end, then
+ * the bar. Two controls on the first line, side by side and never nested:
+ * the name (`name`, a button on an editable row) opens the limit, and the
+ * spent figure opens the ledger rows it adds up (BudgetLine.spentHref).
+ */
+function NameBlock({ line, swatch, name }: { line: BudgetLine; swatch: string | null; name: ReactNode }) {
   const fill = line.limit > 0 ? Math.min(1, Math.max(0, line.spent / line.limit)) : line.spent > 0 ? 1 : 0;
   const mark = line.limit > 0 ? Math.min(1, line.expectedByToday / line.limit) : null;
   return (
@@ -83,14 +100,14 @@ function NameBlock({ line, swatch }: { line: BudgetLine; swatch: string | null }
         {/* Both lines stop short of the figure column by the same inset, so
             spent of limit ends exactly where the bar (the limit) does. */}
         <span className="flex items-baseline justify-between gap-3 pr-6 leading-tight sm:pr-[3.5rem]">
-          <span className="flex min-w-0 items-center gap-1.5">
-            {line.name}
-            {line.status === "over" && <span className={`${CHIP} bg-warn text-on-warn`}>Over</span>}
-            {line.status === "ahead" && <span className={`${CHIP} bg-warn text-on-warn`}>Ahead</span>}
-          </span>
-          <span className="shrink-0 font-money text-[0.7rem] tabular text-faint">
-            <span className="text-ink">{whole(line.spent)}</span> of {whole(line.limit)}
-          </span>
+          {name}
+          <Link
+            href={line.spentHref}
+            aria-label={`${line.name}: ${dollars(line.spent)} spent of ${dollars(line.limit)}. See these transactions`}
+            className="inline-flex shrink-0 items-center font-money text-[0.7rem] tabular text-faint underline decoration-rule underline-offset-2 hover:decoration-acc max-md:min-h-[44px]"
+          >
+            <span className="text-ink">{whole(line.spent)}</span>&nbsp;of {whole(line.limit)}
+          </Link>
         </span>
         {/* Filled in the ring's colour for the category, the tick where it
             usually is by today. Every bar the same length, so rows compare
@@ -124,7 +141,15 @@ function BudgetRow({ line, swatch }: { line: BudgetLine; swatch: string | null }
       <tr className="border-b border-rule">
         <td className="py-2 text-[0.88rem]">
           <span className="flex w-full items-start gap-2">
-            <NameBlock line={line} swatch={swatch} />
+            <NameBlock
+              line={line}
+              swatch={swatch}
+              name={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <NameLabel line={line} />
+                </span>
+              }
+            />
           </span>
         </td>
         {figure}
@@ -136,14 +161,22 @@ function BudgetRow({ line, swatch }: { line: BudgetLine; swatch: string | null }
       {(toggle, open) => (
         <tr className={open ? "" : "border-b border-rule"}>
           <td className="py-2 text-[0.88rem]">
-            <button
-              type="button"
-              onClick={toggle}
-              aria-expanded={open}
-              className="flex w-full items-start gap-2 text-left max-md:min-h-[44px]"
-            >
-              <NameBlock line={line} swatch={swatch} />
-            </button>
+            <span className="flex w-full items-start gap-2">
+              <NameBlock
+                line={line}
+                swatch={swatch}
+                name={
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    aria-expanded={open}
+                    className="flex min-w-0 items-center gap-1.5 text-left max-md:min-h-[44px]"
+                  >
+                    <NameLabel line={line} />
+                  </button>
+                }
+              />
+            </span>
           </td>
           {figure}
         </tr>

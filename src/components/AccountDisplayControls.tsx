@@ -113,7 +113,7 @@ export function AccountDisplayControls({
           }}
           className="accent-acc"
         />
-        Hide on Overview
+        Hide outside Accounts
       </label>
       {typedName !== null && !editing && <span className="text-faint">Bank&apos;s name: {feedName}</span>}
       {refusal !== null && (
