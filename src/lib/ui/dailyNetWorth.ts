@@ -32,10 +32,12 @@ import { crossingAmount, isCoreSweep } from "../insights/netWorth";
  * (depository or credit) the balance moves by exactly its rows, so the day a
  * transfer took effect is readable: where the balance on the transfer's day
  * does not move by it and a day within CARRY_DAYS does, the balance is read
- * as if the transfer had posted on its date (postingLag). Only a transfer,
- * and only a cash account: an investment account's balance moves with the
- * market as well, and its prior-close dating already puts a deposit on its
- * day. Nothing is adjusted by hand.
+ * as if the transfer had posted on its date (postingLag). Only a transfer.
+ * An investment account's balance moves with the market as well, and its
+ * prior-close dating usually puts a deposit on its day, so one is read this
+ * way only for a transfer of INVESTMENT_LAG_MIN or more, which no day's
+ * market move can pass for: a brokerage that showed money leaving a day late
+ * counted it in two accounts for that day. Nothing is adjusted by hand.
  */
 
 export const CARRY_DAYS = 3;
@@ -46,6 +48,15 @@ export const CARRY_DAYS = 3;
  * the day it pays), which no reading of one account can reconcile.
  */
 export const LAG_MIN = 1_000;
+/**
+ * The same for an INVESTMENT account, whose balance also moves with the
+ * market: only a transfer this large is placed by its residual, so a day's
+ * market move (a few hundred, a thousand on a bad day) cannot be read as it.
+ * A brokerage can show money leaving a day after the row's date, the money
+ * meanwhile counted again in the account it went to: one spike the size of
+ * the transfer, in net worth and in the day's markets (2026-11-28).
+ */
+export const INVESTMENT_LAG_MIN = 5_000;
 /** A day's residual holds a transfer when it lies within half of it: the day's other rows still to post, small beside it. */
 const holds = (residual: number, amount: number) => Math.abs(residual - amount) <= Math.abs(amount) / 2;
 /** The daily record begins with the first run this long of days every account reported. */
@@ -96,7 +107,8 @@ function postingLag(
     m.set(day, round2((m.get(day) ?? 0) + amount));
   };
   plan.forEach((p, i) => {
-    if (p.type !== "DEPOSITORY" && p.type !== "CREDIT") return;
+    const cash = p.type === "DEPOSITORY" || p.type === "CREDIT";
+    if (!cash && p.type !== "INVESTMENT") return;
     const balanceOn = new Map<string, number>();
     for (const d of days) {
       const r = d.readings[i];
@@ -108,8 +120,18 @@ function postingLag(
       // A core sweep leaves the balance where it was (isCoreSweep): neither a row the day's balance owes nor a transfer.
       if (t.accountId !== p.id || isCoreSweep(t)) continue;
       const day = t.date.toISOString().slice(0, 10);
-      rowsOn.set(day, (rowsOn.get(day) ?? 0) + t.amount);
-      if (t.flow === "TRANSFER" && Math.abs(t.amount) >= LAG_MIN) transfers.push({ day, amount: t.amount });
+      if (cash) {
+        rowsOn.set(day, (rowsOn.get(day) ?? 0) + t.amount);
+        if (t.flow === "TRANSFER" && Math.abs(t.amount) >= LAG_MIN) transfers.push({ day, amount: t.amount });
+      } else {
+        // An investment account's balance moves by the money CROSSING it
+        // (a trade inside it moves nothing) and by the market; a transfer
+        // large beside the market's day can still be placed by its residual.
+        const crossing = crossingAmount(t);
+        if (crossing === 0) continue;
+        rowsOn.set(day, (rowsOn.get(day) ?? 0) + crossing);
+        if (Math.abs(crossing) >= INVESTMENT_LAG_MIN) transfers.push({ day, amount: crossing });
+      }
     }
     const residual = (day: string): number | null => {
       const now = balanceOn.get(day);
@@ -274,8 +296,10 @@ export function dailyNetWorth(input: {
         leftOutIds.push(plan[i].id);
         return;
       }
-      value += r.balance + (lag.get(plan[i].id)?.get(d.day) ?? 0);
-      if (investment.has(plan[i].id)) invTotal += r.balance;
+      const read = r.balance + (lag.get(plan[i].id)?.get(d.day) ?? 0);
+      value += read;
+      // An investment account's balance read with its transfer on its own day, so markets never carry it.
+      if (investment.has(plan[i].id)) invTotal += read;
     });
     let marketGains: number | null = null;
     if (prev !== null && sameSet(prev.leftOutIds, leftOutIds)) {

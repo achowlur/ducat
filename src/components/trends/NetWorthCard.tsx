@@ -32,6 +32,18 @@ function LineKey({ dashed }: { dashed: boolean }) {
 }
 
 /**
+ * The span the figures cover. Days print without their year ("Aug 14"), so a
+ * span of days that crosses a year names both years, or "Dec 20 to Jan 5"
+ * would read as running backwards. Months carry their year already.
+ */
+export function spanLabel(from: string, to: string, days: boolean): string {
+  if (!days) return `${shortMonthLabel(from)} to ${shortMonthLabel(to)}`;
+  return from.slice(0, 4) === to.slice(0, 4)
+    ? `${dayLabel(from)} to ${dayLabel(to)}`
+    : `${dayLabel(from)}, ${from.slice(0, 4)} to ${dayLabel(to)}, ${to.slice(0, 4)}`;
+}
+
+/**
  * Net worth, zoomed wherever the reader pinches or scrolls, and what moved it
  * over the months on show: the markets, or money kept. The window lives here,
  * not in the chart, because the figures above the line follow it. Every month
@@ -139,15 +151,29 @@ export function NetWorthCard({
     through: shown.filter((m) => m.leftOut.includes(name)).at(-1)?.period ?? "",
   }));
 
-  const reset = zoomed ? (
-    <button
-      type="button"
-      onClick={showAll}
-      className="tap44 rounded-sm border border-rule px-2 py-0.5 text-[0.75rem] text-faint hover:text-ink"
-    >
-      Show all months
-    </button>
-  ) : null;
+  // Every day on record, first to today, in one tap (operator, 2026-11-28):
+  // the widest view that still reads day by day, however long the record grows.
+  const allDaysShown = inDays && isFull(dayWindow, days.length);
+  const showAllDays = () => {
+    setDayWindow(fullWindow(days.length));
+    setMode("day");
+  };
+  const control = "tap44 rounded-sm border border-rule px-2 py-0.5 text-[0.75rem] text-faint hover:text-ink";
+  const reset =
+    zoomed || (hasDays && !allDaysShown) ? (
+      <span className="flex flex-wrap items-center gap-1.5">
+        {hasDays && !allDaysShown && (
+          <button type="button" onClick={showAllDays} className={control}>
+            All days
+          </button>
+        )}
+        {zoomed && (
+          <button type="button" onClick={showAll} className={control}>
+            Show all months
+          </button>
+        )}
+      </span>
+    ) : null;
 
   return (
     <CardFrame id="net-worth" title="Net worth" switcher={reset}>
@@ -155,7 +181,7 @@ export function NetWorthCard({
         <>
           <Hero figure={signedMoney(growth.change)} tone={toneOf(growth.change)}>
             <Lead>
-              {label(growth.from)} to {label(growth.to)}
+              {spanLabel(growth.from, growth.to, inDays)}
             </Lead>
             {/* From the first month on record the base is wherever the records
                 happen to begin, often a near-empty first account, so its ratio
@@ -214,7 +240,7 @@ export function NetWorthCard({
           (inDays ? (
             <span className="text-ink">Day by day; zoom out for months</span>
           ) : (
-            <span className="text-ink">Day by day from {dayLabel(days[0].period)}: zoom in past three months</span>
+            <span className="text-ink">Day by day from {dayLabel(days[0].period)}: All days, or zoom in past three months</span>
           ))}
       </div>
       {/* What a reader must discount stays in view: an account a month leaves
