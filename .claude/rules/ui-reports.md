@@ -108,7 +108,8 @@ Overview:
   today, beside "Show all months". A span of days crossing a year names both
   years (spanLabel). The split's bar is ALWAYS drawn (GrowthSplit): one whole
   with shares when both parts grew, else diverging from a zero mark with no
-  share. The figures above follow the months on show: growth splits into
+  share, drawn as By year draws a row: a loss HATCHED (lossFill, at least
+  LOSS_MIN_PX), saved beside the line, and By year's key word for word. The figures above follow the months on show: growth splits into
   markets (the months' own marketGains), accounts JOINING the total (a
   month counting different accounts from the one before, named apart in
   text) and saved (the rest), adding up exactly, and no ratio is printed

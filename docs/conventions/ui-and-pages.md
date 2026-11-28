@@ -1750,4 +1750,8 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   reads an investment account's residual too (its balance change less the
   money CROSSING it), for a transfer of 5,000 or more only, and the day's
   markets read the moved balance. Spans' totals were right before and are
-  unchanged; the false day is gone.
+  unchanged; the false day is gone.  The loss side was solid at first, which By year had already found reads as
+  one more gain left of a line; the operator asked for one look. The card's
+  bar now wears By year's hatch (lossFill, moved beside it into
+  GrowthSplit.tsx), its minimum width, saved beside the line, and the same
+  key, word for word.
