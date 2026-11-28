@@ -108,7 +108,7 @@ async function renderAccounts() {
                     <span className="block text-[0.72rem] text-faint md:inline">
                       {a.institution} · {a.connectorType.toLowerCase()}
                       {a.isCash && a.type !== "DEPOSITORY" ? " · counts as cash" : ""}
-                      {a.hiddenOnOverview ? " · hidden on Overview" : ""}
+                      {a.hiddenOnOverview ? " · hidden outside Accounts" : ""}
                     </span>
                     <AccountDisplayControls
                       accountId={a.id}

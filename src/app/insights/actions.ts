@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "../../lib/prisma";
 import { requireSession } from "../../lib/auth/requireSession";
 import { databaseRefusal, refuse, type ActionResult } from "../../lib/actionResult";
-import { SAVINGS_GOALS_KEY, withGoalPace } from "../../lib/insights/goals";
+import { SAVINGS_GOALS_KEY, withGoalHidden, withGoalPace } from "../../lib/insights/goals";
 import type { RecurringChargePayload } from "../../types/contracts";
 import { periodKey } from "../../lib/insights/periods";
 import {
@@ -103,6 +103,25 @@ export async function saveSavingsGoalPace(input: {
     update: { value: next.value },
   });
   revalidatePath("/insights");
+  return { ok: true };
+}
+
+/**
+ * Hide one savings goal from every screen, or show it again ("Hide goal" on
+ * its card, "Show" on the hidden line). Only that entry's `hidden` field
+ * changes (withGoalHidden); the goal stays declared.
+ */
+export async function setSavingsGoalHidden(input: { id: string; hidden: boolean }): Promise<ActionResult> {
+  await requireSession();
+  if (typeof input.id !== "string" || input.id === "" || typeof input.hidden !== "boolean") {
+    return refuse("That goal could not be read.");
+  }
+  const row = await prisma.setting.findUnique({ where: { key: SAVINGS_GOALS_KEY } });
+  const next = withGoalHidden(row?.value ?? null, input.id, input.hidden);
+  if (!next.ok) return next;
+  await prisma.setting.update({ where: { key: SAVINGS_GOALS_KEY }, data: { value: next.value } });
+  revalidatePath("/insights");
+  revalidatePath("/");
   return { ok: true };
 }
 

@@ -18,13 +18,14 @@ import {
   parseAccountNames,
   parseHiddenOnOverview,
   withAccountLabels,
+  withHiddenLabel,
 } from "../accountDisplay";
 import type { DetectedCharge } from "../health/detectedSubscriptions";
 import type { NetWorthGrowthPayload, SpendingByCategoryPayload } from "../../types/contracts";
 import { growthBetween } from "./netWorthGrowth";
 import { isP2P } from "../p2p";
 import { prisma } from "../prisma";
-import { DEFAULT_HEALTH_OPTIONS, getProviderHealth, pollsForBalances } from "../health/health";
+import { DEFAULT_HEALTH_OPTIONS, getProviderHealth, pollsForBalances, withHiddenAccounts } from "../health/health";
 import { pendingPackRules } from "../sync/rulePack";
 import type { ProviderHealth } from "../health/types";
 import {
@@ -43,7 +44,7 @@ import { monthLabel, shortLocalDay } from "./format";
 import { buildMonthRecap, recapPeriod, type MonthRecap } from "./monthRecap";
 import { monthlyRows, ofType } from "./insightRows";
 import { OVERVIEW_SLICING, spendingBreakdown, type DonutSliceData } from "./spendingBreakdown";
-import { parseGoals, SAVINGS_GOALS_KEY } from "../insights/goals";
+import { parseGoals, SAVINGS_GOALS_KEY, shownGoals } from "../insights/goals";
 import { goalInputs, netWorthGoalFrom, savingsGoalsFrom } from "./goalInputs";
 import { NET_WORTH_GOAL_KEY, parseNetWorthGoal } from "./netWorthGoal";
 import { NEW_PAY_KEY, parseNewPay } from "./payLevel";
@@ -218,7 +219,7 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
     snapshots,
     uncategorizedRows,
     lastOk,
-    health,
+    rawHealth,
     cashEntries,
     packDrift,
     firsts,
@@ -286,7 +287,11 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
   const cashAccountIds = cashIdsOn(cashEntries, isoDate(now));
   const cashEnded = endedCashEntries(cashEntries, isoDate(now));
   const accountRows = withAccountLabels(feedAccountRows, parseAccountNames(settingAt(ACCOUNT_NAMES_KEY)));
+  // What the goals and "Do this next" name: a hidden account under the shared label (accountDisplay.ts).
+  const goalAccountRows = withHiddenLabel(accountRows, parseHiddenOnOverview(settingAt(HIDDEN_ON_OVERVIEW_KEY)));
   const hiddenIds = parseHiddenOnOverview(settingAt(HIDDEN_ON_OVERVIEW_KEY));
+  // The SimpleFIN strip quotes health's reasons: a hidden account's under the shared label.
+  const health = withHiddenAccounts(rawHealth, hiddenIds);
   const p2pRows = uncategorizedRows.filter(isP2P);
   const p2pToConfirmCount = p2pRows.length;
   const uncategorizedCount = uncategorizedRows.length - p2pToConfirmCount;
@@ -410,13 +415,13 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
   const inputs = goalInputs({
     monthly,
     period: currentPeriod,
-    accounts: accountRows,
+    accounts: goalAccountRows,
     cashIds: cashAccountIds,
     cashEnded,
     firstTransactions: accountCoverageFrom(accountRows, firsts).map((a) => a.firstTransaction),
     newPay: parseNewPay(settingValue(NEW_PAY_KEY)),
   });
-  const declaredGoals = parseGoals(settingValue(SAVINGS_GOALS_KEY));
+  const declaredGoals = shownGoals(parseGoals(settingValue(SAVINGS_GOALS_KEY)));
   const declaredNetWorthGoal = parseNetWorthGoal(settingValue(NET_WORTH_GOAL_KEY));
   const decisions = parseDecisions(settingValue(RECURRING_DECISIONS_KEY));
   const alerts = recurringAlertsFor(
@@ -429,14 +434,15 @@ export async function getOverviewData(clock: Date = new Date()): Promise<Overvie
   );
   const newestImport = (rows: { importedAt: Date }[]) =>
     rows.reduce<Date | null>((top, t) => (top === null || t.importedAt > top ? t.importedAt : top), null);
-  const savingsGoals = declaredGoals.length === 0 ? [] : savingsGoalsFrom(inputs, declaredGoals, accountRows, now);
-  const netWorthGoal = declaredNetWorthGoal === null ? null : netWorthGoalFrom(inputs, declaredNetWorthGoal, accountRows);
+  const savingsGoals = declaredGoals.length === 0 ? [] : savingsGoalsFrom(inputs, declaredGoals, goalAccountRows, now);
+  const netWorthGoal = declaredNetWorthGoal === null ? null : netWorthGoalFrom(inputs, declaredNetWorthGoal, goalAccountRows);
   const nudges = nudgeCandidates({
     recurring: [...alerts.shown, ...alerts.folded],
     savingsGoals,
     netWorthGoal,
+    // A hidden account is named nowhere outside /accounts, a stale warning included.
     stale: staleAction(
-      accounts.map((a) => ({
+      accounts.filter((a) => !a.hidden).map((a) => ({
         name: a.name,
         connectorType: a.connectorType,
         balanceLagDays: a.balanceLagDays,

@@ -3,6 +3,7 @@ import { NOT_EVERYDAY_CATEGORIES } from "../insights/spendingByCategory";
 import { periodEndExclusive, periodKey, periodStart } from "../insights/periods";
 import { recentMonths, type RecentMonths } from "../insights/recentMonths";
 import { median } from "../insights/stats";
+import { transactionsHref } from "./categoryFilter";
 
 /**
  * The budget (/budget): a limit per category, suggested from the category's
@@ -127,6 +128,22 @@ export interface BudgetLine {
   status: BudgetStatus;
   /** Set on the one line standing for the categories past MAX_MONTHLY_LINES: their names. Not editable. */
   folded?: string[];
+  /**
+   * The rows behind `spent`: the ledger filtered to the line's categories
+   * (every one folded into Other), the months it counts (this month, or the
+   * year so far for a yearly line) and spending only, so the list adds up to
+   * the figure, as every link from a printed figure does.
+   */
+  spentHref: string;
+}
+
+/** The ledger link for categories' spending over a period key or span (categoryFilter.transactionsHref). */
+function spentLink(keys: readonly string[], period: string): string {
+  return transactionsHref(
+    keys.map((k) => (k === NO_CATEGORY_KEY ? null : k)),
+    period,
+    "SPENDING",
+  );
 }
 
 /** The monthly table names this many budgets, the largest limits; the rest fold into one Other line. */
@@ -141,7 +158,7 @@ export const OTHER_KEY = "__other";
  * category new this month has no history and a $0 limit, so it lands here
  * rather than reading as over a limit nobody set.
  */
-export function foldMonthly(lines: BudgetLine[]): BudgetLine[] {
+export function foldMonthly(lines: BudgetLine[], period: string): BudgetLine[] {
   if (lines.length <= MAX_MONTHLY_LINES) return lines;
   const kept = lines.slice(0, MAX_MONTHLY_LINES - 1);
   const rest = lines.slice(MAX_MONTHLY_LINES - 1);
@@ -165,6 +182,10 @@ export function foldMonthly(lines: BudgetLine[]): BudgetLine[] {
       paceFromHistory: rest.every((l) => l.paceFromHistory),
       status: statusOf(spent, limit, expectedByToday, false),
       folded: rest.map((l) => l.name),
+      spentHref: spentLink(
+        rest.map((l) => l.key),
+        period,
+      ),
     },
   ];
 }
@@ -313,6 +334,8 @@ export function buildBudget(input: {
       expectedByToday,
       paceFromHistory,
       status: statusOf(spent, limit, expectedByToday, isYearly),
+      // A yearly line counts January through this month: a span of months.
+      spentHref: spentLink([key], isYearly ? `${year}-01..${period}` : period),
     };
     (isYearly ? yearly : monthly).push(line);
   }
@@ -329,7 +352,7 @@ export function buildBudget(input: {
     day,
     daysInMonth,
     daysLeft,
-    monthly: foldMonthly(monthly),
+    monthly: foldMonthly(monthly, period),
     yearly,
     monthlyLimit,
     monthlySpent,

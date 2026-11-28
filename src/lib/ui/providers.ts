@@ -5,7 +5,8 @@ import {
   parseBackupRun,
   type BackupSignal,
 } from "../health/backup";
-import { getProviderHealth } from "../health/health";
+import { getProviderHealth, withHiddenAccounts } from "../health/health";
+import { HIDDEN_ON_OVERVIEW_KEY, parseHiddenOnOverview } from "../accountDisplay";
 import { PROVIDER_TRUST_CARDS } from "../health/providers";
 import type { ProviderHealth, ProviderId, ProviderStatusLevel } from "../health/types";
 import { FRED_API_KEY_ENV, FRED_SERIES_ID } from "../rates/mortgageRate";
@@ -150,7 +151,13 @@ export function showsProvider(id: ProviderId, health: ProviderHealth | null, fre
 export async function getProvidersData(
   paging: { connector?: string; page?: number } = {},
 ): Promise<ProviderView[]> {
-  const health = await getProviderHealth(prisma);
+  // A hidden account is named in no warning here (accountDisplay.ts); the
+  // Setting rides beside the health read, costing no round trip of its own.
+  const [rawHealth, hiddenRow] = await Promise.all([
+    getProviderHealth(prisma),
+    prisma.setting.findUnique({ where: { key: HIDDEN_ON_OVERVIEW_KEY } }),
+  ]);
+  const health = withHiddenAccounts(rawHealth, parseHiddenOnOverview(hiddenRow?.value ?? null));
   const byType = new Map(health.map((h) => [h.connectorType, h]));
 
   // ONE groupBy carries every connector's total: a count() inside the loop

@@ -179,6 +179,11 @@ anything below; several entries record "tried and failed, don't retry".
   more", X from extraToLand (the inverse of projectLanding, rounded UP to
   $10); on time, ahead, no target month, no pace or under a month left: no
   alert, the field sits in the controls.
+- A savings goal can be HIDDEN ("Hide goal" on its card; Setting
+  goals.savings entry `hidden: true`, written only through withGoalHidden on
+  the raw entries): it stays declared and EVERY reader takes shownGoals, so
+  it is drawn nowhere (/insights, its house readiness, Overview's "Do this
+  next", the recap); the Goals section names it on one line with "Show".
 - A cash goal prints its RECONCILIATION beside the projected landing —
   observed cash growth over the same window the rate averages — because the
   rate assumes every saved dollar stays in cash, and with a single goal

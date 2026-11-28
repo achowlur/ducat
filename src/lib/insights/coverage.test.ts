@@ -56,6 +56,7 @@ describe('periodCoverage', () => {
     it('classifies a contributing account as a mid-period start, not a hole', () => {
       const c = periodCoverage('2026-07', withSpend);
       expect(c.gaps.find((g) => g.name === 'New card')).toEqual({
+        accountId: 'New card',
         name: 'New card',
         kind: 'STARTED_MID_PERIOD',
         contributed: 40.25,

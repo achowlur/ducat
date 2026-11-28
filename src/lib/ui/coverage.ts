@@ -1,5 +1,12 @@
 import { prisma } from "../prisma";
-import { ACCOUNT_NAMES_KEY, parseAccountNames, withAccountLabels } from "../accountDisplay";
+import {
+  ACCOUNT_NAMES_KEY,
+  HIDDEN_ON_OVERVIEW_KEY,
+  parseAccountNames,
+  parseHiddenOnOverview,
+  withAccountLabels,
+  withHiddenLabel,
+} from "../accountDisplay";
 import { periodCoverage, type AccountCoverage, type PeriodCoverage } from "../insights/coverage";
 import { periodEndExclusive, periodStart } from "../insights/periods";
 import { isClosedBox } from "../sync/closedBox";
@@ -13,12 +20,18 @@ import { isClosedBox } from "../sync/closedBox";
  * describe money the totals do not hold.
  */
 export async function getAccountCoverage(): Promise<AccountCoverage[]> {
-  const [accounts, firsts, names] = await Promise.all([
+  const [accounts, firsts, settings] = await Promise.all([
     prisma.account.findMany({ select: { id: true, name: true, type: true } }),
     firstRecords(),
-    prisma.setting.findUnique({ where: { key: ACCOUNT_NAMES_KEY } }),
+    prisma.setting.findMany({ where: { key: { in: [ACCOUNT_NAMES_KEY, HIDDEN_ON_OVERVIEW_KEY] } } }),
   ]);
-  return accountCoverageFrom(withAccountLabels(accounts, parseAccountNames(names?.value ?? null)), firsts);
+  const at = (key: string) => settings.find((s) => s.key === key)?.value ?? null;
+  // A hidden account still counts toward what a month covers; it is only never named.
+  const labelled = withHiddenLabel(
+    withAccountLabels(accounts, parseAccountNames(at(ACCOUNT_NAMES_KEY))),
+    parseHiddenOnOverview(at(HIDDEN_ON_OVERVIEW_KEY)),
+  );
+  return accountCoverageFrom(labelled, firsts);
 }
 
 /** Each account's earliest transaction date, as getAccountCoverage reads it: for a page that already has its accounts. */

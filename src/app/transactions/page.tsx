@@ -36,7 +36,14 @@ import { ledgerTotals, type LedgerTotals } from "../../lib/ui/ledgerTotals";
 import { repaidByExpense, repaidFromOutside, repaidNote } from "../../lib/ui/repaid";
 import { merchantKey, merchantLabel } from "../../lib/ui/merchantLabel";
 import { CHIP, COLUMN_HEADER, CONTROL, FIELD_LABEL, PageTitle } from "../../components/ui/headings";
-import { ACCOUNT_NAMES_KEY, parseAccountNames, withAccountLabels } from "../../lib/accountDisplay";
+import {
+  ACCOUNT_NAMES_KEY,
+  HIDDEN_ACCOUNT_LABEL,
+  HIDDEN_ON_OVERVIEW_KEY,
+  parseAccountNames,
+  parseHiddenOnOverview,
+  withAccountLabels,
+} from "../../lib/accountDisplay";
 import { withDatabaseNotice } from "../../components/DatabaseNotice";
 
 export const dynamic = "force-dynamic";
@@ -407,7 +414,7 @@ async function renderTransactions({ searchParams }: { searchParams: Promise<RawP
     ? { ...where, categoryId: null, reimbursesId: null, flow: { not: "TRANSFER" } }
     : where;
 
-  const [rows, matching, categories, feedAccounts, dateRange, reviewPool, trackedSubs, groupLabelRows, tripTotals, tripTransfers, tripGroupTotal, linkedRepayments, accountNameRow] = await Promise.all([
+  const [rows, matching, categories, feedAccounts, dateRange, reviewPool, trackedSubs, groupLabelRows, tripTotals, tripTransfers, tripGroupTotal, linkedRepayments, accountSettingRows] = await Promise.all([
     prisma.transaction.findMany({
       where: listWhere,
       // A relation `include` is a ROUND TRIP, and this query had three of them
@@ -499,18 +506,24 @@ async function renderTransactions({ searchParams }: { searchParams: Promise<RawP
       where: { reimbursesId: { not: null } },
       select: { id: true, reimbursesId: true, flow: true, amount: true },
     }),
-    // Printed account names (accountDisplay.ts): one Setting row, in the same group.
-    prisma.setting.findUnique({ where: { key: ACCOUNT_NAMES_KEY } }),
+    // Printed account names and hidden accounts (accountDisplay.ts): two Setting rows, in the same group.
+    prisma.setting.findMany({ where: { key: { in: [ACCOUNT_NAMES_KEY, HIDDEN_ON_OVERVIEW_KEY] } } }),
   ]);
 
   const total = matching === null ? rows.length : matching.length;
 
-  const accounts = withAccountLabels(feedAccounts, parseAccountNames(accountNameRow?.value ?? null)).sort((a, b) =>
+  const accountSetting = (key: string) => accountSettingRows.find((r) => r.key === key)?.value ?? null;
+  // A hidden account is offered in no picker and named on no row; its rows
+  // stay listed (every total still counts them) under one shared label.
+  const hiddenAccounts = parseHiddenOnOverview(accountSetting(HIDDEN_ON_OVERVIEW_KEY));
+  const accounts = withAccountLabels(feedAccounts, parseAccountNames(accountSetting(ACCOUNT_NAMES_KEY))).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
   // The account column, without joining Account onto every row: `accounts` is
   // the whole table and `accountId` is a required FK, so this cannot miss.
-  const accountNameById = new Map(accounts.map((a) => [a.id, a.name]));
+  const accountNameById = new Map(accounts.map((a) => [a.id, hiddenAccounts.has(a.id) ? HIDDEN_ACCOUNT_LABEL : a.name]));
+  // Matching keeps the real name: P2P suggestions can match ACCOUNT rules on it.
+  const feedLabelById = new Map(accounts.map((a) => [a.id, a.name]));
 
   // The pattern a row WOULD be tracked under, derived exactly as the action
   // derives it, so "already tracked" is decided by the same rule that writes.
@@ -681,7 +694,7 @@ async function renderTransactions({ searchParams }: { searchParams: Promise<RawP
         date: t.date,
         description: t.description,
         normalizedMerchant: t.normalizedMerchant,
-        accountName: accountNameById.get(t.accountId) ?? "",
+        accountName: feedLabelById.get(t.accountId) ?? "",
         categorySource: t.categorySource as "AGGREGATOR" | "RULE" | "MANUAL",
       })),
       historyRows
@@ -729,7 +742,7 @@ async function renderTransactions({ searchParams }: { searchParams: Promise<RawP
   const selectedAccountNames: string[] | null =
     accountIds === null || accountIds.length < 2
       ? null
-      : accountIds.flatMap((id) => accountNameById.get(id) ?? []);
+      : [...new Set(accountIds.flatMap((id) => accountNameById.get(id) ?? []))];
 
   // The known trip labels, and the band's facts when a trip filter is active.
   const tripLabels = groupLabelRows.map((r) => r.groupLabel).filter((l): l is string => l !== null);
@@ -907,7 +920,9 @@ async function renderTransactions({ searchParams }: { searchParams: Promise<RawP
             its staged ticks showing a filter that is no longer in force. */}
         <AccountFilter
           key={params.account ?? ""}
-          accounts={accounts.map((a) => ({ id: a.id, name: a.name, institution: a.institution }))}
+          accounts={accounts
+            .filter((a) => !hiddenAccounts.has(a.id))
+            .map((a) => ({ id: a.id, name: a.name, institution: a.institution }))}
           selected={accountIds ?? []}
         />
         <label className="grid gap-0.5">

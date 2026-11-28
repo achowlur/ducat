@@ -6,6 +6,8 @@ import {
   parseGoals,
   projectLanding,
   SHORTFALL_STEP,
+  shownGoals,
+  withGoalHidden,
   withGoalPace,
   type GoalAccount,
   type SavingsGoal,
@@ -139,5 +141,35 @@ describe('the set pace (goals.savings monthlyPace)', () => {
     const [house, broken] = JSON.parse(set.value);
     expect(house.future).toEqual({ a: 1 });
     expect(broken).toEqual({ id: 'broken' });
+  });
+});
+
+describe('a hidden savings goal', () => {
+  const stored = JSON.stringify([goal({ monthlyPace: 2500 }), goal({ id: 'car', name: 'Car', target: 9_000, targetMonth: undefined })]);
+
+  it('hides one goal and shows it again, every other entry and field written back as read', () => {
+    const hidden = withGoalHidden(stored, 'house-deposit', true);
+    if (!hidden.ok) throw new Error('save refused');
+    const [house, car] = JSON.parse(hidden.value);
+    expect(house).toMatchObject({ id: 'house-deposit', hidden: true, monthlyPace: 2500 });
+    expect(car).toEqual(JSON.parse(stored)[1]);
+    const shown = withGoalHidden(hidden.value, 'house-deposit', false);
+    expect(shown.ok && shown.value).toBe(stored);
+    expect(withGoalHidden(stored, 'no-such-goal', true).ok).toBe(false);
+  });
+
+  it('stays declared and is drawn nowhere: shownGoals leaves it out', () => {
+    const hidden = withGoalHidden(stored, 'house-deposit', true);
+    if (!hidden.ok) throw new Error('save refused');
+    const goals = parseGoals(hidden.value);
+    expect(goals.map((g) => g.id)).toEqual(['house-deposit', 'car']);
+    expect(shownGoals(goals).map((g) => g.id)).toEqual(['car']);
+  });
+
+  it('reads a flag it cannot use as shown, never dropping the goal', () => {
+    const goals = parseGoals(JSON.stringify([{ ...goal(), hidden: 'yes' }]));
+    expect(goals).toHaveLength(1);
+    expect(goals[0].hidden).toBeUndefined();
+    expect(shownGoals(goals)).toHaveLength(1);
   });
 });

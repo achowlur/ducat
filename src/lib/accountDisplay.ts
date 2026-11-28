@@ -14,8 +14,20 @@
 
 /** Setting: { [accountId]: name } typed on /accounts. */
 export const ACCOUNT_NAMES_KEY = "accounts.displayNames";
-/** Setting: ids of accounts left out of Overview's account table (never out of any total). */
+/**
+ * Setting: ids of HIDDEN accounts. Hidden is a NAME matter, never a money
+ * one (operator, 2026-11-28): /accounts lists every account, and every other
+ * page names and offers none of them, while every total and every past month
+ * still counts their money. A figure that must label money a hidden account
+ * holds says HIDDEN_ACCOUNTS_LABEL. The key keeps its first name: it began as
+ * Overview's table alone.
+ */
 export const HIDDEN_ON_OVERVIEW_KEY = "accounts.hiddenOnOverview";
+
+/** What a page prints where a hidden account's money needs a label: one label for all of them. */
+export const HIDDEN_ACCOUNTS_LABEL = "Hidden accounts";
+/** The same, on one ledger row. */
+export const HIDDEN_ACCOUNT_LABEL = "Hidden account";
 
 /** A typed name at most this long; the number is added after it. */
 export const MAX_ACCOUNT_NAME = 40;
@@ -62,6 +74,15 @@ export function accountLabel(account: { id: string; name: string }, names: Reado
   if (typed === undefined) return account.name;
   const number = accountNumber(account.name);
   return number === null || typed.includes(number) ? typed : `${typed} (${number})`;
+}
+
+/**
+ * The same rows with every hidden account's name replaced by the shared
+ * label: for a page outside /accounts that must still say where money sits.
+ * Matching never goes by this name (two hidden accounts share it): by id.
+ */
+export function withHiddenLabel<T extends { id: string; name: string }>(accounts: readonly T[], hidden: ReadonlySet<string>): T[] {
+  return hidden.size === 0 ? [...accounts] : accounts.map((a) => (hidden.has(a.id) ? { ...a, name: HIDDEN_ACCOUNTS_LABEL } : a));
 }
 
 /** The same rows with their names replaced by the printed ones; what every page loader hands on. */

@@ -1,3 +1,4 @@
+import { HIDDEN_ACCOUNTS_LABEL } from '../accountDisplay';
 import { periodKey } from './periods';
 import { round2 } from './stats';
 
@@ -89,6 +90,17 @@ export interface SavingsGoal {
    * measured pace; a value typed equal to the measured one is never stored.
    */
   monthlyPace?: number;
+  /**
+   * Set aside by the operator ("Hide goal" on /insights, 2026-11-28): kept
+   * as declared, drawn nowhere (/insights, its house readiness, Overview's
+   * "Do this next", the monthly recap) until shown again. Absent means shown.
+   */
+  hidden?: boolean;
+}
+
+/** The goals that are drawn: every declared one the operator has not hidden. */
+export function shownGoals<G extends Pick<SavingsGoal, 'hidden'>>(goals: readonly G[]): G[] {
+  return goals.filter((g) => g.hidden !== true);
 }
 
 /** The largest monthly pace a save accepts: past it a projection is noise (the net worth goal's bound). */
@@ -188,11 +200,11 @@ export function parseGoals(raw: string | null): SavingsGoal[] {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    // An unreadable pace is ignored, never a reason to drop the whole goal.
+    // An unreadable pace or hidden flag is ignored, never a reason to drop the whole goal.
     return parsed.filter(isGoal).map((g) => {
-      if (g.monthlyPace === undefined || validPace(g.monthlyPace)) return g;
       const rest = { ...g };
-      delete rest.monthlyPace;
+      if (rest.monthlyPace !== undefined && !validPace(rest.monthlyPace)) delete rest.monthlyPace;
+      if (rest.hidden !== undefined && rest.hidden !== true) delete rest.hidden;
       return rest;
     });
   } catch {
@@ -285,6 +297,25 @@ export function withGoalPace(
   pace: number | null,
 ): { ok: true; value: string } | { ok: false; message: string } {
   if (pace !== null && !validPace(pace)) return { ok: false, message: 'The monthly saving has to be a dollar amount.' };
+  return withGoalField(raw, id, 'monthlyPace', pace === null ? null : round2(pace));
+}
+
+/** The stored goals with one goal hidden (true) or shown again (false), as withGoalPace writes. */
+export function withGoalHidden(
+  raw: string | null,
+  id: string,
+  hidden: boolean,
+): { ok: true; value: string } | { ok: false; message: string } {
+  return withGoalField(raw, id, 'hidden', hidden ? true : null);
+}
+
+/** One field of one entry set, or removed with null, every other byte of every entry written back as read. */
+function withGoalField(
+  raw: string | null,
+  id: string,
+  field: 'monthlyPace' | 'hidden',
+  value: number | boolean | null,
+): { ok: true; value: string } | { ok: false; message: string } {
   let entries: unknown;
   try {
     entries = raw === null ? null : JSON.parse(raw);
@@ -297,8 +328,8 @@ export function withGoalPace(
     if (typeof e !== 'object' || e === null || (e as Record<string, unknown>).id !== id) return e;
     found = true;
     const rest = { ...(e as Record<string, unknown>) };
-    delete rest.monthlyPace;
-    return pace === null ? rest : { ...rest, monthlyPace: round2(pace) };
+    delete rest[field];
+    return value === null ? rest : { ...rest, [field]: value };
   });
   if (!found) return { ok: false, message: 'That goal is no longer declared.' };
   return { ok: true, value: JSON.stringify(next) };
@@ -349,7 +380,8 @@ export function assessGoals(input: {
     const base = {
       goal,
       saved,
-      accountNames: held.map((a) => a.name),
+      // A hidden account's money counts in `saved`; its name is never listed (accountDisplay.ts).
+      accountNames: held.map((a) => a.name).filter((n) => n !== HIDDEN_ACCOUNTS_LABEL),
       // A cash goal nominates a DEFINITION, not ids — nothing can go missing.
       missingAccounts: goal.cash === true ? 0 : goal.accountIds.length - held.length,
       cardsOwed,

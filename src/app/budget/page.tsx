@@ -66,6 +66,7 @@ async function renderBudget() {
               Limits start at the middle of {windowSpan(b.window)} (yearly funds: the last{" "}
               {b.yearlyWindow.used.length} months). Tap a category to set your own.
             </li>
+            <li>Tap what a category spent to see those transactions.</li>
             <li>
               The {MAX_MONTHLY_LINES} largest limits are named; the rest add up under Other, a category new this month
               among them.

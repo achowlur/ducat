@@ -85,11 +85,13 @@ Overview:
   the rest folded into Other; context only in the fold. Limits are
   SUGGESTED from the category's comparable months (ui/budget.ts) and stored
   only when typed (Setting budget.categories); the pace tick reads
-  CategorySpending.byDay.
+  CategorySpending.byDay. The NAME edits the limit; the SPENT figure links to
+  its rows (BudgetLine.spentHref: its categories, Other's all, the month or
+  a yearly line's year so far, SPENDING), two controls, never nested.
 
 /trends:
 - /trends stacks its cards FULL WIDTH in the operator's order: This month so
-  far, What changed (last month vs the one before), Build your own (income by
+  far, What changed (this month vs the same days last month), Build your own (income by
   month, this year so far, as bars), Net worth. Changes are DOLLARS, never a
   ratio column. Defaults live ONCE (B_DEFAULTS/E_DEFAULTS in
   ui/trendsParams.ts), and a link meaning spending says `e.show=spending`.
@@ -111,7 +113,9 @@ Overview:
   into DAYS (ui/dailyNetWorth.ts), and zoomed out past them back to months:
   a day is every account's balance by its LOCAL day (localDayKey), each
   bank's last one carried up to CARRY_DAYS (3), a day beyond that LEFT OUT
-  and named; the record starts at the first full week every account
+  and named; a CASH account whose rows up to its first balance add up to it
+  opened from zero inside the record and is READ from them before it
+  (openingOf: zero, then its rows), never left out; the record starts at the first full week every account
   reported; an aggregator-fed brokerage's balance values the PREVIOUS
   trading day's close and is dated a day back (`priorClose`), so a point
   follows its market day and a transfer counts on its own date. On a CASH
@@ -160,9 +164,14 @@ Overview:
   lib/accountDisplay.ts, renamed on /accounts) with the feed's account number
   beside it, applied by every page loader through withAccountLabels; the FEED
   name stays the identity (sync rewrites it, ACCOUNT rules and the reconnect
-  matcher read it) and is shown beside a renamed row. "Hide on Overview"
-  (accounts.hiddenOnOverview) drops a row from Overview's table only, never
-  from a total, and the table says how many it hides; /accounts lists all.
+  matcher read it) and is shown beside a renamed row. "Hide outside Accounts"
+  (accounts.hiddenOnOverview, amended 2026-11-28) is a NAME matter, never a
+  money one: /accounts lists all; every other page names and offers none
+  (pickers, notes, fund lists, stale and health warnings), while every total
+  and month still counts it, under HIDDEN_ACCOUNTS_LABEL where money needs a
+  label (a ledger row, a Trends "by account" group keyed on the ledger's
+  account list, a left-out note); matching goes by id, never that label;
+  Overview's table says how many it hides.
 - Per-account "Nd behind" measures against the LAST SYNC, never against now,
   and never labels a statement-only (CSV/PDF) account (pollsForBalances).
 - Net worth says in TEXT what a month estimates or leaves out (Trends names

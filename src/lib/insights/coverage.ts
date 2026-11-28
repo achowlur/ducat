@@ -37,6 +37,7 @@ export interface AccountCoverage {
 export type CoverageGapKind = 'STARTED_MID_PERIOD' | 'NO_DATA';
 
 export interface CoverageGap {
+  accountId: string;
   name: string;
   kind: CoverageGapKind;
   /** Known contribution to this period; 0 for NO_DATA, where the shortfall is unknowable. */
@@ -69,7 +70,7 @@ export function periodCoverage(period: string, accounts: AccountCoverage[]): Per
       // Contributing anything at all means its history began inside the
       // period, which is a different — and much weaker — claim than absence.
       const kind: CoverageGapKind = contributed > 0 ? 'STARTED_MID_PERIOD' : 'NO_DATA';
-      return { name: a.name, kind, contributed };
+      return { accountId: a.accountId, name: a.name, kind, contributed };
     });
 
   return {

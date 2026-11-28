@@ -911,3 +911,12 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   what is spent counts whatever it was, and a trip not yet taken is never
   forecast into the days left. Also: the daily axis no longer labels the
   29th at weekly and fortnightly steps, where it printed over the 1st.
+
+- A SAVINGS GOAL CAN BE HIDDEN (2026-11-28). The operator wanted the house
+  deposit off the screens for now, kept to reshape later. Deleting it loses
+  its settings and needs the command line to bring it back, so the entry
+  takes `hidden: true` ("Hide goal" on its card, written through
+  withGoalHidden on the raw entries like the saved pace) and every reader
+  takes shownGoals: /insights, house readiness (which needs a shown goal to
+  be its fund, so it goes with it), Overview's "Do this next" and the
+  recap. The Goals section names hidden goals on one line, each with Show.

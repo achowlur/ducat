@@ -61,6 +61,43 @@ describe("dailyNetWorth", () => {
     expect(out.missing).toEqual([]);
   });
 
+  // A savings account opened on day 12 whose feed's first balance is day 15:
+  // its deposits and their sweep into the core fund came first. Before, it
+  // was left out and named on every earlier day of the record.
+  const savings = { id: "sav", name: "Savings ...0002", type: "DEPOSITORY" };
+  const opened = [
+    { accountId: "sav", date: at(day(12), 12), amount: 2_400, description: "TRANSFERRED FROM VS 000-000001-1 (Cash)", flow: "TRANSFER" },
+    { accountId: "sav", date: at(day(12), 12), amount: 600, description: "Electronic Funds Transfer Received (Cash)", flow: "TRANSFER" },
+    { accountId: "sav", date: at(day(13), 12), amount: -3_000, description: "PURCHASE INTO CORE ACCOUNT EXAMPLE MONEY MARKET (Cash)", flow: "TRANSFER" },
+  ];
+
+  it("counts a cash account opened inside the record from its own rows before its first balance, never leaving it out", () => {
+    const out = dailyNetWorth({
+      accounts: [checking, savings],
+      snapshots: [...daily(18, "chk", () => 1_000), ...daily(18, "sav", () => 3_000, Array.from({ length: 15 }, (_, i) => i))],
+      txns: opened,
+      dayOf: utcDay,
+      today: day(17),
+    });
+    expect(out.points.every((p) => p.leftOut.length === 0)).toBe(true);
+    expect(out.points.find((p) => p.period === day(11))?.value).toBe(1_000);
+    expect(out.points.find((p) => p.period === day(12))?.value).toBe(4_000);
+    expect(out.points.find((p) => p.period === day(13))?.value).toBe(4_000);
+    expect(out.points.find((p) => p.period === day(15))?.value).toBe(4_000);
+  });
+
+  it("still leaves out a cash account whose rows do not reach back to zero", () => {
+    const out = dailyNetWorth({
+      accounts: [checking, savings],
+      // Held 500 before its rows begin: what it held then is not on record.
+      snapshots: [...daily(18, "chk", () => 1_000), ...daily(18, "sav", () => 3_500, Array.from({ length: 15 }, (_, i) => i))],
+      txns: opened,
+      dayOf: utcDay,
+      today: day(17),
+    });
+    expect(out.points.find((p) => p.period === day(11))?.leftOut).toEqual(["Savings ...0002"]);
+  });
+
   it("groups a balance by the LOCAL day it was stamped on", () => {
     // Stamped 01:45 UTC: the evening before, Eastern.
     const eastern = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });

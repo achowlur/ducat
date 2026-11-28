@@ -1,7 +1,15 @@
 import type { NetWorthGrowthPayload } from "../../types/contracts";
 import type { TxnData } from "../insights/types";
 import { prisma } from "../prisma";
-import { ACCOUNT_NAMES_KEY, parseAccountNames, withAccountLabels } from "../accountDisplay";
+import {
+  ACCOUNT_NAMES_KEY,
+  HIDDEN_ACCOUNTS_LABEL,
+  HIDDEN_ON_OVERVIEW_KEY,
+  parseAccountNames,
+  parseHiddenOnOverview,
+  withAccountLabels,
+} from "../accountDisplay";
+import { encodeAccountParam } from "./accountFilter";
 import { INTERNAL_MOVES_KEY, parseInternalMoves } from "../insights/internalMoves";
 import { isClosedBox } from "../sync/closedBox";
 import { monthlyRows, ofType } from "./insightRows";
@@ -68,16 +76,22 @@ export async function getTrendsSource(): Promise<TrendsSource> {
     // Every balance on record, three narrow columns: the daily line needs each
     // account's newest one too, to tell a closed account from a silent one.
     prisma.balanceSnapshot.findMany({ select: { accountId: true, date: true, balance: true } }),
-    prisma.setting.findMany({ where: { key: { in: [ACCOUNT_NAMES_KEY, INTERNAL_MOVES_KEY] } } }),
+    prisma.setting.findMany({ where: { key: { in: [ACCOUNT_NAMES_KEY, INTERNAL_MOVES_KEY, HIDDEN_ON_OVERVIEW_KEY] } } }),
   ]);
   const settingAt = (key: string) => settingRows.find((s) => s.key === key)?.value ?? null;
   // Moves inside one pot whose other side the feed never sent (internalMoves.ts):
   // the daily line must not read them as money arriving, as the engine does not.
   const internalMoves = parseInternalMoves(settingAt(INTERNAL_MOVES_KEY));
+  // Hidden accounts (accountDisplay.ts) are named nowhere here and offered in
+  // no picker; their money still counts, under one shared label, and a group
+  // of them keys on the ledger's own account list so its link opens exactly
+  // their rows.
+  const hidden = parseHiddenOnOverview(settingAt(HIDDEN_ON_OVERVIEW_KEY));
   // Printed names (accountDisplay.ts), ordered by what the reader sees.
-  const accounts = withAccountLabels(feedAccounts, parseAccountNames(settingAt(ACCOUNT_NAMES_KEY))).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  const accounts = withAccountLabels(feedAccounts, parseAccountNames(settingAt(ACCOUNT_NAMES_KEY)))
+    .map((a) => (hidden.has(a.id) ? { ...a, name: HIDDEN_ACCOUNTS_LABEL } : a))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const hiddenKey = encodeAccountParam(accounts.filter((a) => hidden.has(a.id)).map((a) => a.id));
 
   const categoryById = new Map(categories.map((c) => [c.id, c]));
   const txns: TxnData[] = txnRows.map((t) => {
@@ -104,11 +118,12 @@ export async function getTrendsSource(): Promise<TrendsSource> {
     const seen = firstByAccount.get(t.accountId);
     if (seen === undefined || day < seen) firstByAccount.set(t.accountId, day);
   }
-  const open = accounts.filter((a) => !isClosedBox(a.type));
+  const open = accounts.filter((a) => !isClosedBox(a.type) && !hidden.has(a.id));
 
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
+  if (hiddenKey !== "") accountNames.set(hiddenKey, HIDDEN_ACCOUNTS_LABEL);
   return {
-    entries: buildEntries(txns),
+    entries: buildEntries(txns).map((e) => (hidden.has(e.accountId) ? { ...e, accountId: hiddenKey } : e)),
     accounts: open.map((a) => ({ id: a.id, name: a.name, firstDay: firstByAccount.get(a.id) ?? null })),
     accountNames,
     categories,
@@ -118,7 +133,7 @@ export async function getTrendsSource(): Promise<TrendsSource> {
         label: shortMonth(period),
         value: payload.netWorth,
         estimated: payload.estimatedAccountIds.length > 0,
-        leftOut: (payload.excludedAccountIds ?? []).map((id) => accountNames.get(id) ?? "an account no longer listed"),
+        leftOut: [...new Set((payload.excludedAccountIds ?? []).map((id) => accountNames.get(id) ?? "an account no longer listed"))],
         marketGains: payload.marketGains ?? null,
       }),
     ),

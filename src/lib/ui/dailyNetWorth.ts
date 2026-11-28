@@ -21,7 +21,8 @@ import { crossingAmount, isCoreSweep } from "../insights/netWorth";
  * A day where any account's newest balance is older than that is LEFT OUT and
  * listed (`missing`), never guessed. An account whose last balance is zero with
  * nothing since is closed and counts as zero; one with no balance yet is not
- * part of the total until it has one, and is named while it is not.
+ * part of the total until it has one, and is named while it is not, unless it
+ * is a cash account whose own rows show it opened from zero (openingOf).
  *
  * A TRANSFER between two accounts is one movement, and the two banks show it
  * on different days: the brokerage's evening update holds the money the day
@@ -173,6 +174,35 @@ export function dailyNetWorth(input: {
   const lastTxn = new Map<string, number>();
   for (const t of txns) lastTxn.set(t.accountId, Math.max(lastTxn.get(t.accountId) ?? 0, t.date.getTime()));
 
+  /**
+   * A CASH account (depository or card) whose first balance came after it
+   * opened: a savings account whose feed began days after its opening
+   * deposits. Its balance moves by exactly its rows (a core sweep by
+   * nothing), so when its rows up to its first balance add up to that
+   * balance, it opened from zero inside the record, and every day before is
+   * read from them: zero before its first row, the rows so far after. As
+   * the monthly figures roll a cash balance back (netWorth.ts balanceAt), so
+   * those days are counted, never left out and named as missing. Any other
+   * account (one whose rows do not reach back to zero, or an investment
+   * account, whose value moves with the market) is left out until it has a
+   * balance, as before.
+   */
+  function openingOf(
+    a: { id: string; type: string },
+    firstBalance: number | null,
+    first: string | null,
+  ): ((day: string) => number) | null {
+    if ((a.type !== "DEPOSITORY" && a.type !== "CREDIT") || firstBalance === null || first === null) return null;
+    const rows = txns
+      .filter((t) => t.accountId === a.id && !isCoreSweep(t))
+      .map((t) => ({ day: t.date.toISOString().slice(0, 10), amount: t.amount }))
+      .filter((r) => r.day <= first);
+    if (rows.length === 0) return null;
+    const total = rows.reduce((s, r) => s + r.amount, 0);
+    if (Math.abs(total - firstBalance) >= 0.005) return null;
+    return (day) => round2(rows.reduce((s, r) => (r.day <= day ? s + r.amount : s), 0));
+  }
+
   const plan = accounts.map((a) => {
     const days = byAccount.get(a.id) ?? new Map<string, { at: number; balance: number }>();
     const last = newest.get(a.id);
@@ -180,12 +210,14 @@ export function dailyNetWorth(input: {
     const closedFrom =
       last !== undefined && last.balance === 0 && (lastTxn.get(a.id) ?? 0) <= last.at ? dayFor(a.id, new Date(last.at)) : null;
     const first = days.size === 0 ? null : [...days.keys()].sort()[0];
-    return { ...a, days, closedFrom, first };
+    return { ...a, days, closedFrom, first, opening: openingOf(a, first === null ? null : (days.get(first) as { balance: number }).balance, first) };
   });
 
   type Reading = { kind: "value"; balance: number; closed?: true } | { kind: "absent" } | { kind: "unknown" };
   const read = (p: (typeof plan)[number], day: string): Reading => {
     if (p.closedFrom !== null && day >= p.closedFrom) return { kind: "value", balance: 0, closed: true };
+    // A cash account opened inside the record, before its first balance: its rows say what it held.
+    if (p.opening !== null && p.first !== null && day < p.first) return { kind: "value", balance: p.opening(day) };
     for (let k = 0; k <= CARRY_DAYS; k++) {
       const hit = p.days.get(addDays(day, -k));
       if (hit !== undefined) return { kind: "value", balance: hit.balance };
@@ -227,7 +259,8 @@ export function dailyNetWorth(input: {
 
   const points: DayPoint[] = [];
   const missing: string[] = [];
-  let prev: { day: string; invTotal: number; leftOut: string[] } | null = null;
+  // Compared by id: two accounts can print the same name (hidden ones share one label).
+  let prev: { day: string; invTotal: number; leftOutIds: string[] } | null = null;
   for (const d of days.slice(start)) {
     if (!d.whole) {
       missing.push(d.day);
@@ -235,25 +268,26 @@ export function dailyNetWorth(input: {
     }
     let value = 0;
     let invTotal = 0;
-    const leftOut: string[] = [];
+    const leftOutIds: string[] = [];
     d.readings.forEach((r, i) => {
       if (r.kind !== "value") {
-        leftOut.push(plan[i].name);
+        leftOutIds.push(plan[i].id);
         return;
       }
       value += r.balance + (lag.get(plan[i].id)?.get(d.day) ?? 0);
       if (investment.has(plan[i].id)) invTotal += r.balance;
     });
     let marketGains: number | null = null;
-    if (prev !== null && sameSet(prev.leftOut, leftOut)) {
+    if (prev !== null && sameSet(prev.leftOutIds, leftOutIds)) {
       let flows = 0;
       for (let day = addDays(prev.day, 1); day <= d.day; day = addDays(day, 1)) {
-        for (const [id, amount] of flowsOn.get(day) ?? []) if (!leftOut.includes(plan.find((p) => p.id === id)?.name ?? "")) flows += amount;
+        for (const [id, amount] of flowsOn.get(day) ?? []) if (!leftOutIds.includes(id)) flows += amount;
       }
       marketGains = round2(invTotal - prev.invTotal - flows);
     }
+    const leftOut = [...new Set(leftOutIds.map((id) => plan.find((p) => p.id === id)!.name))];
     points.push({ period: d.day, label: dayLabel(d.day), value: round2(value), estimated: false, leftOut, marketGains });
-    prev = { day: d.day, invTotal, leftOut };
+    prev = { day: d.day, invTotal, leftOutIds };
   }
   // A gap at the very end is today not having reported yet, not a day lost.
   while (missing.length > 0 && missing.at(-1)! > (points.at(-1)?.period ?? "")) missing.pop();

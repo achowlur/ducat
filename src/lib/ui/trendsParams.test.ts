@@ -8,6 +8,8 @@ describe("parseTrendsParams", () => {
     const p = parseTrendsParams({}, noCookie);
     expect(p.a).toEqual({ view: "running" });
     expect(p.b).toEqual({ view: "change", ...B_DEFAULTS });
+    // What changed: this month against the same days of last month, spending by category.
+    expect(B_DEFAULTS).toEqual({ span: "mtd", by: "category", show: "spending" });
     // Build your own: income by month, for everything, this year so far, as bars.
     expect(p.e).toEqual({ view: "bars", ...E_DEFAULTS, for: null });
     expect(E_DEFAULTS).toEqual({ show: "income", by: "month", over: "ytd" });
