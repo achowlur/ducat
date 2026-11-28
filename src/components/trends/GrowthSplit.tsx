@@ -15,22 +15,50 @@ export function Swatch({ part }: { part: "saved" | "markets" }) {
 }
 
 /**
- * What a span's growth was made of, as one bar split in proportion with its
- * two parts named beneath it: the labels ARE the legend, so no figure is
- * printed twice. A share of a whole is drawn only when both parts grew; when
- * one shrank there is no whole to divide, and the two figures stand alone.
+ * What a span's growth was made of, as one bar with its two parts named
+ * beneath it: the labels ARE the legend, so no figure is printed twice.
+ *
+ * The bar is always drawn, each part as long as its dollars. When both grew
+ * it is one whole split in two, and each part carries its share. When one
+ * shrank (saving that markets more than took back, operator 2026-11-28: the
+ * bar simply vanished then) there is no whole to divide, so it DIVERGES from
+ * a zero mark: what grew runs right of it, what shrank left, and no share is
+ * printed.
  */
 export function GrowthSplit({ saved, markets, joined = 0 }: { saved: number; markets: number; joined?: number }) {
   const both = saved > 0 && markets > 0;
   const [savedShare, marketShare] = both ? wholePercents([saved / (saved + markets), markets / (saved + markets)]) : [null, null];
+  const parts = [
+    { key: "saved", value: saved, colour: "bg-chart1" },
+    { key: "markets", value: markets, colour: "bg-chart2" },
+  ].filter((p) => Math.abs(p.value) >= 0.005);
+  const down = parts.filter((p) => p.value < 0);
+  const up = parts.filter((p) => p.value > 0);
   return (
     <div className="mb-5 max-w-[560px]">
-      {both && (
-        <div className="mb-2 flex h-2.5 gap-[2px]" aria-hidden>
-          <div className="rounded-l-[4px] bg-chart1" style={{ flexGrow: saved }} />
-          <div className="rounded-r-[4px] bg-chart2" style={{ flexGrow: markets }} />
-        </div>
-      )}
+      {parts.length > 0 &&
+        (down.length === 0 ? (
+          <div className="mb-2 flex h-2.5 gap-[2px]" aria-hidden>
+            {up.map((p, i) => (
+              <div
+                key={p.key}
+                className={`${p.colour} ${i === 0 ? "rounded-l-[4px]" : ""} ${i === up.length - 1 ? "rounded-r-[4px]" : ""}`}
+                style={{ flexGrow: p.value }}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="mb-2 flex h-2.5 items-stretch gap-[2px]" aria-hidden data-diverging="">
+            {down.map((p, i) => (
+              <div key={p.key} className={`${p.colour} ${i === 0 ? "rounded-l-[4px]" : ""}`} style={{ flexGrow: -p.value }} />
+            ))}
+            {/* Zero: what shrank lies left of it, what grew right. */}
+            <div className="-my-1 w-[2px] shrink-0 bg-ink" />
+            {up.map((p, i) => (
+              <div key={p.key} className={`${p.colour} ${i === up.length - 1 ? "rounded-r-[4px]" : ""}`} style={{ flexGrow: p.value }} />
+            ))}
+          </div>
+        ))}
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.78rem] text-faint">
         <span className="inline-flex items-center gap-1.5">
           <Swatch part="saved" />

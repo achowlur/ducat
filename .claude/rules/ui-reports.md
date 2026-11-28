@@ -102,9 +102,13 @@ Overview:
 - Comparisons use COMPLETE months, except "this month so far", which cuts
   last month at the same DAY; a card names accounts whose records begin
   inside the earlier span, by first-transaction day.
-- Net worth ZOOMS by gesture, never by preset buttons: pinch (two fingers
-  also move along), Ctrl/trackpad-pinch wheel, drag; a plain wheel scrolls
-  the page. The figures above follow the months on show: growth splits into
+- Net worth ZOOMS by gesture: pinch (two fingers also move along),
+  Ctrl/trackpad-pinch wheel, drag; a plain wheel scrolls the page. The ONE
+  preset is "All days" (operator, 2026-11-28): every day on record, first to
+  today, beside "Show all months". A span of days crossing a year names both
+  years (spanLabel). The split's bar is ALWAYS drawn (GrowthSplit): one whole
+  with shares when both parts grew, else diverging from a zero mark with no
+  share. The figures above follow the months on show: growth splits into
   markets (the months' own marketGains), accounts JOINING the total (a
   month counting different accounts from the one before, named apart in
   text) and saved (the rest), adding up exactly, and no ratio is printed
@@ -122,7 +126,9 @@ Overview:
   account a transfer the bank posted a day late or early counts on its own
   date (postingLag: the day's balance moves by exactly its rows, so the day
   it took effect is read, never adjusted by hand), or the money sits in two
-  accounts for a day. Never a balance reconstructed from trades. A balance's "as of" anywhere is the
+  accounts for a day; an INVESTMENT account's too, for a transfer of
+  INVESTMENT_LAG_MIN (5,000) or more, read from its money CROSSING, and its
+  markets read the moved balance. Never a balance reconstructed from trades. A balance's "as of" anywhere is the
   LOCAL day of the bank's instant (localDayKey, shortLocalDay), never its
   UTC date.
 

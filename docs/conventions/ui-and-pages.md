@@ -1728,3 +1728,26 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   days of last month, the operator's own default; it was last month against
   the one before. B_DEFAULTS alone changed, the parser and the controls'
   fallbacks reading it.
+- ALL DAYS, AND A BAR THAT NEVER VANISHES (2026-11-28). The operator, two
+  asks on the net worth card. First, the saved and markets bar "sometimes
+  won't appear": it was drawn only when both parts grew, so the months that
+  most needed explaining (saving that a falling market more than took back)
+  showed two bare figures. It is drawn always now: a whole with shares when
+  both grew, else diverging from a zero mark, each part as long as its
+  dollars, with no share printed, since a share of a whole needs a whole.
+  Second, one tap to see the whole daily record, start to today, the market
+  movement readable day by day. That amends "never preset buttons": "All
+  days" is the one preset, beside "Show all months", and its figures are the
+  pinch's own (growthBetween over the days on show). Checking those, the span
+  line printed days without a year, so a span crossing New Year would read
+  "Dec 20 to Jan 5"; spanLabel names both years then.  Checking the All days figures against the monthly ones on a backup copy
+  found them equal month-end to month-end, and one false day inside: a
+  brokerage moved its cash to the new savings account, the row dated the
+  23rd, its balance showing the money gone only from the 24th, while the
+  savings account (read from its rows since the cash-account fix above)
+  held it from the 23rd. Net worth spiked by the transfer for a day and that
+  day's markets read it as a gain, the next day's as a loss. postingLag now
+  reads an investment account's residual too (its balance change less the
+  money CROSSING it), for a transfer of 5,000 or more only, and the day's
+  markets read the moved balance. Spans' totals were right before and are
+  unchanged; the false day is gone.

@@ -86,6 +86,42 @@ describe("dailyNetWorth", () => {
     expect(out.points.find((p) => p.period === day(15))?.value).toBe(4_000);
   });
 
+  // The same move seen from both ends: a brokerage sends 6,000 of its cash to
+  // that savings account on day 12, and its balance shows it leaving only on
+  // day 13. Counted on the brokerage's day, the money sat in both accounts on
+  // day 12, a spike its size in net worth and in that day's markets.
+  it("counts a large transfer out of an investment account on the row's day when its balance shows it a day late", () => {
+    const out = dailyNetWorth({
+      accounts: [brokerage, savings],
+      snapshots: [
+        // 20,000 through day 12, 14,000 from day 13: the drop a day after the row.
+        ...daily(18, "brk", (i) => (i <= 12 ? 20_000 : 14_000)),
+        // The savings account's first balance is day 15.
+        ...daily(18, "sav", () => 6_000, Array.from({ length: 15 }, (_, i) => i)),
+      ],
+      txns: [
+        { accountId: "brk", date: at(day(12), 12), amount: -6_000, description: "TRANSFERRED TO VS 000-000002-1 (Cash)", flow: "TRANSFER" },
+        { accountId: "sav", date: at(day(12), 12), amount: 6_000, description: "TRANSFERRED FROM VS 000-000003-1 (Cash)", flow: "TRANSFER" },
+      ],
+      dayOf: utcDay,
+      today: day(17),
+    });
+    expect(out.points.find((p) => p.period === day(11))?.value).toBe(20_000);
+    expect(out.points.find((p) => p.period === day(12))).toMatchObject({ value: 20_000, marketGains: 0 });
+    expect(out.points.find((p) => p.period === day(13))).toMatchObject({ value: 20_000, marketGains: 0 });
+  });
+
+  it("leaves a transfer too small to tell from the market where the brokerage shows it", () => {
+    const out = dailyNetWorth({
+      accounts: [brokerage],
+      snapshots: daily(18, "brk", (i) => (i <= 12 ? 10_000 : 8_000)),
+      txns: [{ accountId: "brk", date: at(day(12), 12), amount: -2_000, description: "TRANSFERRED TO VS 000-000002-1 (Cash)", flow: "TRANSFER" }],
+      dayOf: utcDay,
+      today: day(17),
+    });
+    expect(out.points.find((p) => p.period === day(12))).toMatchObject({ value: 10_000, marketGains: 2_000 });
+  });
+
   it("still leaves out a cash account whose rows do not reach back to zero", () => {
     const out = dailyNetWorth({
       accounts: [checking, savings],
