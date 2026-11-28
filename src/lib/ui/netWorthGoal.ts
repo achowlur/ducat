@@ -208,11 +208,15 @@ export function idleCashAt(
   monthlySpending: readonly number[],
 ): IdleCash | null {
   if (cash === null || monthlySpending.length < DEPOSIT_MONTHS) return null;
+  // Only accounts that are cash TODAY: the yield also weighs one counted as
+  // cash until a past day (cashHistory.ts), which holds nothing to move and
+  // can take nothing in.
+  const liveBalance = (id: string) => live.find((l) => l.id === id)?.balance;
   const best = cash.accounts.reduce<CashYield["accounts"][number] | null>(
-    (top, a) => (a.nominalPct > 0 && (top === null || a.nominalPct > top.nominalPct) ? a : top),
+    (top, a) => (a.nominalPct > 0 && liveBalance(a.id) !== undefined && (top === null || a.nominalPct > top.nominalPct) ? a : top),
     null,
   );
-  const idleAccounts = cash.accounts.filter((a) => a.nominalPct === 0);
+  const idleAccounts = cash.accounts.filter((a) => a.nominalPct === 0 && (liveBalance(a.id) ?? 0) > 0);
   if (best === null || idleAccounts.length === 0) return null;
   const recent = monthlySpending.slice(-DEPOSIT_MONTHS);
   const buffer = round2([...recent].sort((a, b) => a - b)[Math.floor(DEPOSIT_MONTHS / 2)]);

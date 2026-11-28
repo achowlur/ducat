@@ -36,7 +36,9 @@ anything below; several entries record "tried and failed, don't retry".
   line dates it, or every month end from the feed is a trading day behind;
   a statement's noon-UTC snapshot is a day already and stays. A CASH
   balance before its first snapshot rolls BACK from the nearest later one
-  through the rows between, exact; only an account with no snapshot at all
+  through the rows between, exact, a core sweep (isCoreSweep: "purchase into
+  / redemption from core") moving it by NOTHING, rolled either way and in the
+  daily line's postingLag; only an account with no snapshot at all
   reconstructs from its live balance, flagged estimated. Without a snapshot inside the
   period an investment value is CARRIED (last snapshot + money that crossed
   the account since, estimated), ZERO when its last snapshot is zero with

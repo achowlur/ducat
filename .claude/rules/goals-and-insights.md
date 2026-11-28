@@ -141,6 +141,10 @@ anything below; several entries record "tried and failed, don't retry".
   last old ones; it goes by its newest name and a new amount is a raise.
 - "Counts as cash" is a Setting (cash.additionalAccountIds via
   accounts:cash), never an account-type change — retyping breaks net worth.
+  An entry can END (`{ id, until }`, accounts:cash --until): cash through
+  that day, invested after, and the goals read its earlier months as cash
+  through a second id (ui/cashHistory.ts); --remove instead rewrites every
+  month as invested, so an account whose cash MOVED OUT is ended, never removed.
 - npm run goals --add is NOT idempotent (slugs dedupe, content does not):
   read the printed listing before adding.
 - The goals panel is gated to the month being lived in; the period selector
