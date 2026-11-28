@@ -1,9 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { monthAbbrev } from "../../lib/ui/format";
 import type { YearGrowth } from "../../lib/ui/netWorthGrowth";
 import { COLUMN_HEADER, SubsectionTitle } from "../ui/headings";
 import { Fold, Note } from "./CardFrame";
-import { Swatch } from "./GrowthSplit";
+import { LOSS_MIN_PX, lossFill, Swatch } from "./GrowthSplit";
 
 /** Whole dollars with a true minus: five figure columns fit a phone only without cents. */
 function dollars(n: number): string {
@@ -21,13 +21,6 @@ export function growthRate(fraction: number): string {
   return `${percent < 0 ? "−" : "+"}${text}%`;
 }
 
-/** The hatched fill a lost part is drawn in: its own colour, so its identity holds. */
-export function lossFill(color: string): CSSProperties {
-  return {
-    backgroundImage: `repeating-linear-gradient(135deg, ${color} 0 1.5px, transparent 1.5px 4px)`,
-    boxShadow: `inset 0 0 0 1px ${color}`,
-  };
-}
 
 interface Row {
   year: YearGrowth;
@@ -42,12 +35,12 @@ interface Row {
  * not only within one. Growth runs right of a zero line and a fall runs left,
  * saved always beside the line, the two parts parted by a 2px gap.
  *
- * A loss is never thinner than LOSS_MIN_PX: a $36 loss beside a $50,000 year
- * drew a sliver nobody could see, so the hatch said nothing. The loss side
- * keeps room for the widest such row on EVERY row, so the zero line stays in
- * one place down the column.
+ * A loss is never thinner than LOSS_MIN_PX (GrowthSplit.tsx, shared with the
+ * net worth card's bar): a $36 loss beside a $50,000 year drew a sliver
+ * nobody could see, so the hatch said nothing. The loss side keeps room for
+ * the widest such row on EVERY row, so the zero line stays in one place down
+ * the column.
  */
-const LOSS_MIN_PX = 6;
 
 function SplitBar({ row, maxUp, maxDown, lossRoom }: { row: Row; maxUp: number; maxDown: number; lossRoom: number }) {
   const whole = maxUp + maxDown;

@@ -1,5 +1,17 @@
 import { money } from "../../lib/ui/format";
+import type { CSSProperties } from "react";
 import { wholePercents } from "../../lib/ui/spendingBreakdown";
+
+/** The hatched fill a lost part is drawn in: its own colour, so its identity holds. By year's rows and the card's bar both wear it. */
+export function lossFill(color: string): CSSProperties {
+  return {
+    backgroundImage: `repeating-linear-gradient(135deg, ${color} 0 1.5px, transparent 1.5px 4px)`,
+    boxShadow: `inset 0 0 0 1px ${color}`,
+  };
+}
+
+/** A loss is never drawn thinner than this, or a small one beside a large gain is a sliver the hatch cannot show on. */
+export const LOSS_MIN_PX = 6;
 
 /**
  * Saved against markets: the two colours the By year bars use, named once
@@ -28,15 +40,21 @@ export function Swatch({ part }: { part: "saved" | "markets" }) {
 export function GrowthSplit({ saved, markets, joined = 0 }: { saved: number; markets: number; joined?: number }) {
   const both = saved > 0 && markets > 0;
   const [savedShare, marketShare] = both ? wholePercents([saved / (saved + markets), markets / (saved + markets)]) : [null, null];
-  const parts = [
-    { key: "saved", value: saved, colour: "bg-chart1" },
-    { key: "markets", value: markets, colour: "bg-chart2" },
-  ].filter((p) => Math.abs(p.value) >= 0.005);
-  const down = parts.filter((p) => p.value < 0);
-  const up = parts.filter((p) => p.value > 0);
+  const has = (n: number) => Math.abs(n) >= 0.005;
+  // Drawn as By year draws its rows (NetWorthYears SplitBar): saved always
+  // beside the zero line, a loss hatched in its part's colour (lossFill) and
+  // never thinner than LOSS_MIN_PX, so one reading serves both charts.
+  const up = [
+    ...(saved > 0 && has(saved) ? [{ key: "saved", value: saved, colour: "bg-chart1" }] : []),
+    ...(markets > 0 && has(markets) ? [{ key: "markets", value: markets, colour: "bg-chart2" }] : []),
+  ];
+  const down = [
+    ...(markets < 0 && has(markets) ? [{ key: "markets", value: markets, colour: "var(--chart2)" }] : []),
+    ...(saved < 0 && has(saved) ? [{ key: "saved", value: saved, colour: "var(--chart1)" }] : []),
+  ];
   return (
     <div className="mb-5 max-w-[560px]">
-      {parts.length > 0 &&
+      {up.length + down.length > 0 &&
         (down.length === 0 ? (
           <div className="mb-2 flex h-2.5 gap-[2px]" aria-hidden>
             {up.map((p, i) => (
@@ -50,7 +68,12 @@ export function GrowthSplit({ saved, markets, joined = 0 }: { saved: number; mar
         ) : (
           <div className="mb-2 flex h-2.5 items-stretch gap-[2px]" aria-hidden data-diverging="">
             {down.map((p, i) => (
-              <div key={p.key} className={`${p.colour} ${i === 0 ? "rounded-l-[4px]" : ""}`} style={{ flexGrow: -p.value }} />
+              <div
+                key={p.key}
+                data-loss=""
+                className={i === 0 ? "rounded-l-[4px]" : ""}
+                style={{ flexGrow: -p.value, minWidth: `${LOSS_MIN_PX}px`, ...lossFill(p.colour) }}
+              />
             ))}
             {/* Zero: what shrank lies left of it, what grew right. */}
             <div className="-my-1 w-[2px] shrink-0 bg-ink" />
@@ -71,6 +94,13 @@ export function GrowthSplit({ saved, markets, joined = 0 }: { saved: number; mar
           {marketShare !== null && <span>{marketShare}%</span>}
         </span>
       </div>
+      {/* The key By year carries, word for word: one meaning for the hatch. */}
+      {down.length > 0 && (
+        <p className="inline-flex items-center gap-1 pt-1 text-[0.78rem] text-faint">
+          <span aria-hidden className="inline-block h-[9px] w-[14px] rounded-[2px]" style={lossFill("var(--chart2)")} />
+          A hatched bar, left of the line, is a loss.
+        </p>
+      )}
       {/* An account joining the total brings its whole balance: part of the
           change, and neither saved nor markets, so it is named apart. */}
       {Math.abs(joined) >= 0.5 && (

@@ -17,16 +17,21 @@ describe("GrowthSplit", () => {
     expect(out).toContain("25%");
   });
 
-  it("still draws the bar when markets fell: diverging from zero, sized by dollars, no shares", () => {
+  it("still draws the bar when markets fell: diverging from zero, the loss hatched, sized by dollars, no shares", () => {
     const out = html(1500, -2000);
     expect(out).toContain("data-diverging");
     // Markets' loss left of zero, then saving right of it.
     expect(widths(out)).toEqual([2000, 1500]);
     expect(out).not.toMatch(/\d%/);
+    // The loss wears By year's hatch, and its key word for word.
+    expect(out.match(/data-loss/g)).toHaveLength(1);
+    expect(out).toContain("repeating-linear-gradient");
+    expect(out).toContain("A hatched bar, left of the line, is a loss.");
+    expect(html(3000, 1000)).not.toContain("is a loss");
   });
 
-  it("draws both left of zero when both shrank, and nothing for a part that is zero", () => {
-    expect(widths(html(-200, -800))).toEqual([200, 800]);
+  it("draws both left of zero when both shrank, saved beside the line as By year does, and nothing for a part that is zero", () => {
+    expect(widths(html(-200, -800))).toEqual([800, 200]);
     expect(widths(html(500, 0))).toEqual([500]);
     expect(html(0, 0)).not.toContain("flex-grow");
   });
