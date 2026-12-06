@@ -109,6 +109,14 @@ export const PACK_RULES: PackRule[] = [
   // transfer-pair candidate competing with the real deposit it sweeps. The
   // shipped reinvestment value is never edited; this is a new one beside it.
   ...transferFlow(201, "DESCRIPTION", "purchase into core account"),
+  // Its reverse: cash leaving the core position to pay for a buy or a
+  // withdrawal ("REDEMPTION FROM CORE ACCOUNT <core fund> (Cash)"). Inside an
+  // investment account the closed box already makes it a transfer, but on a
+  // brokerage-held CASH account (typed DEPOSITORY) nothing did, and the fund's
+  // name ("... MONEY MARKET") fell through to the generic `market` rule and
+  // counted as groceries. netWorth's isCoreSweep has read both phrases since
+  // the cash-account fix; this is the rule beside it, never an edit of 201.
+  ...transferFlow(202, "DESCRIPTION", "redemption from core account"),
 
   // Paying a credit card moves the same dollars between two of your own
   // accounts. Transfer-pair detection catches it only when BOTH sides are in
@@ -156,6 +164,17 @@ export const PACK_RULES: PackRule[] = [
   // handled properly by NOT_SUBSCRIPTION_CATEGORIES in insights/recurring.ts.
   // Word-bounded, like every other short name here.
   regex(250, "Rent & Housing", "\\b(zego|paylease)\\b", "DESCRIPTION"),
+
+  // A card's travel BENEFIT credit ("ANNUAL HOTEL CREDIT", "TRAVEL CREDIT",
+  // "AIRLINE FEE CREDIT"): the issuer handing back part of a travel purchase.
+  // Uncategorized, an inflow is income, so the benefit inflated income while
+  // the stay it paid for stayed whole in spending. Filed under Travel, an
+  // inflow nets against travel spending instead (insights/reimbursements.ts).
+  // The travel word must stand right before "credit": a bare "credit" is a
+  // refund of anything, and "credit card"/"credit union" name something else.
+  // After the card-payment band (210) so "HOTEL CREDIT CARD PAYMENT" stays a
+  // transfer.
+  regex(260, "Travel", "\\b(hotel|travel|airline(\\s+(fee|incidental))?)\\s+credits?\\b(?!\\s*(card|crd|union))", "DESCRIPTION"),
 
   // --- Brands: order-sensitive pairs first (more specific = lower number)
   ...contains(500, "Dining", "uber eats", "ubereats", "doordash", "grubhub", "postmates"),
@@ -412,6 +431,12 @@ const RESTORE_SOURCES = new Set(['MANUAL', 'RULE', 'AGGREGATOR']);
  * applied between the bulk decision and its undo survives the undo — the same
  * reasoning as MANUAL exclusions, arriving from the opposite direction.
  * Rows whose snapshot fails the value guard are skipped, not guessed at.
+ *
+ * A row PAIRED since the snapshot is skipped too: pairing offers rows a rule
+ * made transfers, so a sync between a decision and its undo can link one to
+ * its other side, and writing the old flow back would leave half a pair
+ * counted as spending while its partner stays a transfer. A pair won is never
+ * undone by rules, their undo included.
  */
 export async function restoreTransactions(
   prisma: PrismaClient,
@@ -429,7 +454,7 @@ export async function restoreTransactions(
     batches.set(key, batch);
   }
   for (const { data, ids } of batches.values()) {
-    await prisma.transaction.updateMany({ where: { id: { in: ids } }, data });
+    await prisma.transaction.updateMany({ where: { id: { in: ids }, transferPairId: null }, data });
   }
 }
 

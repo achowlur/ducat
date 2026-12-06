@@ -412,11 +412,20 @@ async function runPipeline(
     // deposit pairs with nothing and is counted as spending, and which of the
     // two rows arrived first would decide it. What stays inside the account
     // (a sale, a dividend, a sweep) is not offered: see crossesTheBoundary.
+    //
+    // A cash-account row a RULE already made a transfer ("... MONEYLINE", a
+    // card payment) is offered on the same terms. Its own flow cannot change,
+    // but leaving it out did not stop its counterpart pairing: the money it
+    // moved found the next-nearest row of the same amount instead, in another
+    // account. A savings outflow moved on through checking to a brokerage the
+    // next day paired straight with the brokerage's deposit, while checking's
+    // two legs, both rule transfers, were never asked. Offered, each leg meets
+    // the one posted beside it. A core sweep on a cash account is excluded by
+    // the same words as inside the box.
     where: {
       date: { gte: transferScanStart },
       transferPairId: null,
       categorySource: { not: 'MANUAL' },
-      OR: [{ flow: { not: 'TRANSFER' } }, { account: { type: 'INVESTMENT' } }],
     },
     select: {
       id: true,
@@ -439,15 +448,19 @@ async function runPipeline(
         transferPairId: t.transferPairId,
       })),
   );
+  // A row that was a transfer already keeps whatever its rule wrote beside
+  // the flow: pairing only names its other side.
+  const alreadyTransfer = new Set(candidates.filter((t) => t.flow === 'TRANSFER').map((t) => t.id));
+  const pairWrite = (id: string, partnerId: string) =>
+    prisma.transaction.update({
+      where: { id },
+      data: alreadyTransfer.has(id)
+        ? { transferPairId: partnerId }
+        : { flow: 'TRANSFER', transferPairId: partnerId, categoryId: null },
+    });
   for (const pair of pairs) {
-    await prisma.transaction.update({
-      where: { id: pair.outId },
-      data: { flow: 'TRANSFER', transferPairId: pair.inId, categoryId: null },
-    });
-    await prisma.transaction.update({
-      where: { id: pair.inId },
-      data: { flow: 'TRANSFER', transferPairId: pair.outId, categoryId: null },
-    });
+    await pairWrite(pair.outId, pair.inId);
+    await pairWrite(pair.inId, pair.outId);
   }
 
   // The mortgage-rate observation rides the sync — never launch, never render

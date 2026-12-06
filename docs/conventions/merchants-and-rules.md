@@ -402,3 +402,14 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   every transaction identical to before.
   The queue also stopped opening zoomed out on a phone: five columns measured
   wider than 375px, so below md the flow and total ride under the payee name.
+- A CARD'S TRAVEL BENEFIT CREDIT FILES UNDER TRAVEL (2026-12-06). A card's
+  "ANNUAL HOTEL CREDIT" arrives as an inflow on the card; uncategorized, an
+  inflow is income, so the benefit inflated income while the stay it paid for
+  stayed whole in travel spending. A categorized inflow already nets against
+  its category (insights/reimbursements.ts), so the fix is one DESCRIPTION
+  regex at 260: a travel word (hotel, travel, airline, airline fee, airline
+  incidental) standing right before "credit", and never "credit card",
+  "credit crd" or "credit union" after it. Placed after the card-payment band
+  (210) so "HOTEL CREDIT CARD PAYMENT" stays a transfer. A bare "statement
+  credit" or "return credit" is a refund of anything and stays unfiled; a
+  stay itself is untouched. The corpus pins both halves.

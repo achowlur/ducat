@@ -309,6 +309,56 @@ describe("starter pack: structural descriptors", () => {
     expect(categorize("fidelity", sweep, -25)).toBe("TRANSFER");
   });
 
+  // The sweep's reverse, on a brokerage-held cash account the closed box does
+  // not cover. The fund's name ends "MONEY MARKET", which the generic `market`
+  // rule read as groceries before this rule existed.
+  it("marks the redemption out of the core position TRANSFER, not groceries", () => {
+    for (const description of [
+      "REDEMPTION FROM CORE ACCOUNT FIDELITY GOVERNMENT MONEY MARKET (SPAXX) (Cash)",
+      "REDEMPTION FROM CORE ACCOUNT FIDELITY GOVERNMENT CASH RESERVES (FDRXX) (Cash)",
+    ]) {
+      expect(categorize("fidelity", description, 640), description).toBe("TRANSFER");
+      expect(categorize("fidelity", description, -640), description).toBe("TRANSFER");
+    }
+  });
+
+  it("leaves other redemptions and look-alikes to the rules they already met", () => {
+    // A bond paying back its principal is a redemption, not the core sweep.
+    expect(categorize("fidelity", "REDEMPTION PAYOUT ANYTOWN MUNI BOND 01/01/30 (Cash)", 1000)).toBeNull();
+    // A gift-card redemption at a market is still the market's.
+    expect(categorize("GIFT CARD REDEMPTION CORNER MARKET")).toBe("Groceries");
+    // "core" running into a longer word is not the core position.
+    expect(categorize("fidelity", "REDEMPTION FROM COREY ACCOUNT SERVICES", -40)).toBeNull();
+  });
+
+  // A card's travel benefit credit is the issuer paying back part of a trip:
+  // filed under Travel it nets against travel spending, where uncategorized it
+  // was counted as income.
+  it("files a card's travel benefit credit under Travel", () => {
+    for (const description of [
+      "ANNUAL HOTEL CREDIT",
+      "HOTEL CREDIT 0000",
+      "TRAVEL CREDIT $300/YEAR",
+      "AIRLINE FEE CREDIT",
+      "AIRLINE INCIDENTAL CREDIT",
+    ]) {
+      expect(categorize(description, description, 250), description).toBe("Travel");
+    }
+  });
+
+  it("does not take a bare credit, a card payment or a hotel purchase for a travel benefit", () => {
+    expect(categorize("CHASE CREDIT CRD EPAY 0000000000 JANE DOE")).toBe("TRANSFER");
+    expect(categorize("HOTEL CREDIT CARD PAYMENT THANK YOU", undefined, 250)).toBe("TRANSFER");
+    expect(categorize("CREDIT CARD PAYMENT")).not.toBe("Travel");
+    expect(categorize("TRAVEL CREDIT UNION ONLINE PMT")).not.toBe("Travel");
+    expect(categorize("HOTEL CREDIT CARD ANNUAL FEE")).not.toBe("Travel");
+    expect(categorize("STATEMENT CREDIT", undefined, 40)).toBeNull();
+    expect(categorize("PURCHASE RETURN CREDIT", undefined, 40)).toBeNull();
+    // A stay itself stays a purchase, filed exactly as it was before.
+    expect(categorize("SEASIDE HOTEL ANYTOWN CA", undefined, -250)).toBeNull();
+    expect(categorize("HILTON GARDEN INN ANYTOWN", undefined, -250)).toBe("Travel");
+  });
+
   it("does not let a card payment hide an ordinary purchase on the same statement", () => {
     // Both rows carry "CARD 1234"; only one is a payment.
     expect(categorize("PURCHASE AUTHORIZED ON 07/12 TRADER JOES 058 FAIRVIEW IL CARD 1234")).toBe("Groceries");
