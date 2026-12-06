@@ -499,3 +499,32 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   statement-text repair would not guess between two texts: nameless, so the
   payee grouping could not offer it; the ledger's Uncategorized filter shows
   it, the only outflow among linked repayments.
+
+- A FEED STAMP'S MARKET DAY DRIFTS WITH ITS HOUR (2026-12-06). The fixed
+  rule above (the local day before the stamp) was measured against the
+  feed's own stamps on brokerage accounts, read only across quiet
+  stretches where no row lies within days of either balance, so a balance
+  moves only with the market. The feed's stamp is not one evening hour:
+  some days it lands in the evening Eastern, some in the small hours of
+  the morning. An evening stamp holds the previous trading day's close; a
+  morning stamp (about 3am Eastern) holds the close of the trading day TWO
+  calendar days back, the night's update not yet in, so the one-day rule
+  put it a market day late, and a month end whose closing update arrived
+  on the morning of the 2nd went to the wrong month. Across three
+  accounts, a day-to-day move (or its absence) matched the market days a
+  rule assigned for 138 of 140 evening stamps and 88 of 88 morning stamps
+  under the rule below, against 91 of 140 and 64 of 88 under the one-day
+  rule. ONE rule fits every stamp: the market day is the last NYSE trading
+  day on or before the New York calendar day of the stamp less 30 hours
+  (lib/marketDay.ts marketDayOf; trading days are weekdays less the
+  exchange's full-day holidays, computed from its published rules, plus a
+  short list of unscheduled closures). The monthly figures
+  (marketDaySnapshots) and the daily line now call that one function, so
+  the two cannot date a balance differently; the daily line had also
+  shifted a statement's noon-UTC snapshot a day back, and now leaves it on
+  its day as the engine always did. The market's zone is New York whatever
+  DUCAT_TIMEZONE says: the reader's day and the market's are kept apart.
+  Stored snapshots keep the bank's stamp; dating happens at read time.
+  Read back on a copy of the mirror: one closed month's investment value
+  and its markets figure moved (its saved figure did not), and the month
+  before it was unchanged.
