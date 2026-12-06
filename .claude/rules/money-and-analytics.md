@@ -83,6 +83,9 @@ anything below; several entries record "tried and failed, don't retry".
   non-MANUAL row in one is a TRANSFER by the ACCOUNT'S TYPE, before any rule
   is asked, user rules included. Dividends, sales and fees inside one are
   never income or spending; what it earned is the market-movement figure.
-  Pairing is still OFFERED an enclosed row that could cross the boundary;
+  Pairing is still OFFERED an enclosed row that could cross the boundary,
+  and a cash row a rule made TRANSFER on the same words test (its rule's
+  writes kept, a rule undo skips it once paired); the NEAREST pair wins
+  across the set;
   enclosed rows are counted apart and never in a rule's undo snapshot;
   retyping OUT of INVESTMENT releases them (releaseClosedBox).
