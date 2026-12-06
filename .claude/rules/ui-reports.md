@@ -121,8 +121,9 @@ Overview:
   and named; a CASH account whose rows up to its first balance add up to it
   opened from zero inside the record and is READ from them before it
   (openingOf: zero, then its rows), never left out; the record starts at the first full week every account
-  reported; an aggregator-fed brokerage's balance values the PREVIOUS
-  trading day's close and is dated a day back (`priorClose`), so a point
+  reported; an aggregator-fed brokerage's balance values a close already
+  past and is dated to its market day (`priorClose`, marketDayOf, the
+  monthly figures' own function; a statement's noon UTC stays), so a point
   follows its market day and a transfer counts on its own date. On a CASH
   account a transfer the bank posted a day late or early counts on its own
   date (postingLag: the day's balance moves by exactly its rows, so the day

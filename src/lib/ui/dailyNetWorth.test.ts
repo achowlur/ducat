@@ -189,7 +189,7 @@ describe("dailyNetWorth", () => {
     expect(out.points.at(-1)?.period).toBe(day(10));
   });
 
-  it("dates a prior-close balance a day back: an update on day 5 is day 4's close", () => {
+  it("dates a prior-close balance to its market day: an evening update on day 5 is day 4's close", () => {
     const out = dailyNetWorth({
       accounts: [{ ...brokerage, priorClose: true }],
       snapshots: daily(10, "brk", (i) => 100 * i),
@@ -198,6 +198,33 @@ describe("dailyNetWorth", () => {
       today: day(8),
     });
     expect(out.points.find((p) => p.period === day(4))?.value).toBe(500);
+  });
+
+  it("dates an early-morning prior-close update two days back, as the monthly figures do", () => {
+    // 3:20am Eastern on Thu Aug 6 (day 5): Tuesday Aug 4's close.
+    const out = dailyNetWorth({
+      accounts: [{ ...brokerage, priorClose: true }],
+      snapshots: Array.from({ length: 13 }, (_, i) => ({ accountId: "brk", date: new Date(`${day(i)}T07:20:00Z`), balance: 100 * i })),
+      txns: [],
+      dayOf: utcDay,
+      today: day(10),
+    });
+    expect(out.points.find((p) => p.period === day(3))?.value).toBe(500);
+    // Sunday's, Monday's and Tuesday's morning updates all hold Friday Aug 7's
+    // close: the newest of them stands for it, and Saturday carries it.
+    expect(out.points.find((p) => p.period === day(6))?.value).toBe(1_000);
+    expect(out.points.find((p) => p.period === day(7))?.value).toBe(1_000);
+  });
+
+  it("keeps a prior-close account's statement snapshot on its own day", () => {
+    const out = dailyNetWorth({
+      accounts: [{ ...brokerage, priorClose: true }],
+      snapshots: Array.from({ length: 10 }, (_, i) => ({ accountId: "brk", date: at(day(i), 12), balance: 100 * i })),
+      txns: [],
+      dayOf: utcDay,
+      today: day(9),
+    });
+    expect(out.points.find((p) => p.period === day(4))?.value).toBe(400);
   });
 
   // The bank's afternoon balance still holds money the brokerage's evening

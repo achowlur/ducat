@@ -431,7 +431,11 @@ export function buildDemoData(now: Date): DemoPlan {
         .filter((t) => t.accountKey === key && t.date.getUTCFullYear() === mo.y && t.date.getUTCMonth() === mo.m0)
         .reduce((sum, t) => sum + t.amount, 0);
       value = round2(value * (1 + marketMove(mo)) + flows);
-      const date = mo.current ? today : new Date(Date.UTC(mo.y, mo.m0 + 1, 0, 23, 59, 59));
+      // A month's close as a statement writes it (noon UTC on its last day,
+      // a day rather than an instant), so it stays on that day: a feed's
+      // stamp is dated back to the market day it values (lib/marketDay.ts),
+      // and the last day's evening holds the close before it.
+      const date = mo.current ? today : new Date(Date.UTC(mo.y, mo.m0 + 1, 0, 12));
       snapshots.push({ accountKey: key, date, balance: value });
     }
     return value;

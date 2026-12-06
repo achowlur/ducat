@@ -3,7 +3,6 @@ import { INTERNAL_MOVES_KEY, parseInternalMoves } from './internalMoves';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { detectCategoryTotalAnomalies, detectTransactionAnomalies, DEFAULT_ANOMALY_OPTIONS, type AnomalyOptions } from './anomalies';
 import { computeCashFlowTrend } from './cashFlow';
-import { localDayKey } from '../displayZone';
 import { pollsForBalances } from '../health/health';
 import { computeNetWorthGrowth, marketDaySnapshots } from './netWorth';
 import { enumeratePeriods, monthKeyBack } from './periods';
@@ -91,7 +90,6 @@ export async function generateInsights(
   const snapshots: SnapshotData[] = marketDaySnapshots(
     snapshotRows.map((s) => ({ accountId: s.accountId, date: s.date, balance: Number(s.balance) })),
     accounts,
-    localDayKey,
   );
   const txns: TxnData[] = txnRows.map((t) => ({
     id: t.id,
