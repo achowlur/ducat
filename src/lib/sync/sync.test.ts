@@ -238,6 +238,24 @@ describe('runSync integration', () => {
     expect(await prisma.setting.findUnique({ where: { key: 'lastSync:SIMPLEFIN' } })).not.toBeNull();
   });
 
+  // The cron's checks (schedule.ts) pass skipInsightsWhenUnchanged: a check
+  // that finds the feed as it was must cost reads, not a regeneration.
+  it('skips regeneration on an unchanged run only when asked, and regenerates on a newer balance', async () => {
+    const since = utc(2026, 6, 1);
+    const same = await runSync(prisma, new FakeConnector(accounts, transactions), { since, skipInsightsWhenUnchanged: true });
+    expect(same.balancesAdvanced).toBe(0);
+    expect(same.transactionsImported).toBe(0);
+    expect(same.insights).toBeNull();
+
+    const nightly = await runSync(prisma, new FakeConnector(accounts, transactions), { since });
+    expect(nightly.insights).not.toBeNull();
+
+    const newer = accounts.map((a, i) => (i === 0 ? { ...a, balance: 4100, balanceDate: utc(2026, 7, 13) } : a));
+    const moved = await runSync(prisma, new FakeConnector(newer, transactions), { since, skipInsightsWhenUnchanged: true });
+    expect(moved.balancesAdvanced).toBe(1);
+    expect(moved.insights).not.toBeNull();
+  });
+
   it('persists a SyncLog on success and on failure', async () => {
     const okLogs = await prisma.syncLog.findMany({ where: { ok: true } });
     expect(okLogs.length).toBeGreaterThan(0);

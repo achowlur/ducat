@@ -61,6 +61,34 @@ export function cronSummary(schedule: string): string {
   return `once a day at ${daily[1].padStart(2, '0')}:00 UTC`;
 }
 
+export interface CronEntry {
+  path: string;
+  schedule: string;
+}
+
+/**
+ * The whole cron list in words: the NIGHTLY entry's time, and how often the
+ * CHECK entries look for a bank's next balance (lib/sync/schedule.ts). The
+ * check interval is said only when the check hours are evenly spaced daily
+ * entries; anything else falls back to each schedule verbatim, never to a
+ * cadence the config does not have.
+ */
+export function syncScheduleSummary(crons: CronEntry[]): string {
+  const nightly = crons.filter((c) => /[?&]nightly\b/.test(c.path));
+  const checks = crons.filter((c) => /[?&]check\b/.test(c.path));
+  const verbatim = `on the schedules ${crons.map((c) => `\`${c.schedule}\``).join(', ')} (UTC)`;
+  if (nightly.length !== 1 || nightly.length + checks.length !== crons.length) return verbatim;
+  const night = cronSummary(nightly[0].schedule);
+  if (checks.length === 0) return night;
+  const hours = checks.map((c) => /^0 (\d{1,2}) \* \* \*$/.exec(c.schedule)).map((m) => (m === null ? NaN : Number(m[1])));
+  if (hours.some(Number.isNaN)) return verbatim;
+  const sorted = [...hours].sort((a, b) => a - b);
+  const steps = new Set(sorted.slice(1).map((h, i) => h - sorted[i]));
+  const every = steps.size === 1 ? [...steps][0] : null;
+  const cadence = every === null ? `${checks.length} times a day` : `every ${every} hours`;
+  return `${night}, and again when a bank's next balance is due, checked ${cadence}`;
+}
+
 /**
  * The last verified local backup, as THIS database's Setting records it —
  * which is the point of the Setting's cloud placement: the phone reads the

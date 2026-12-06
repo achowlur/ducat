@@ -476,6 +476,42 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   the US open, so its balance is the PREVIOUS trading day's close. One day of
   lag on investment balances is inherent to the feed; the cron only controls
   whether a second day is added on top.
+- NO FIXED HOUR SURVIVES THE DRIFT: THE CRON CHECKS (2026-12-06). The hour was
+  moved again on 2026-10-20 (23:00 → 04:00), and by December 04:00 scored the
+  worst of the day: re-measured over a week of stamps, the aggregator
+  refreshed Fidelity near 08:20 UTC, Chase near 13:20 and Wells Fargo near
+  18:55, moving by about four minutes, six minutes and one minute a DAY, so
+  04:00 served the oldest institution about 20 hours late and the best hour
+  (21:00, 13 hours) would have broken again within three months as Chase
+  crept toward it. Over every stamp since September each institution's gap
+  to its next refresh had a median of 23.9 to 24.0 hours and a 90th
+  percentile of 24.05 to 24.35, about 94% of gaps inside 22 to 26 hours; the
+  rest were missed days (the bridge returned the same day-old balances to
+  three nightly runs in a row in early December, every run logged ok with no
+  feed error, and a manual sync later in the day got fresh ones). So the
+  prediction needs no fitting: an institution's next refresh is its own last
+  balance-date plus one cycle, which follows the drift by construction.
+  The schedule is ONE nightly entry (`?nightly=1`, 04:00, unchanged: it
+  always syncs and regenerates, never capped) plus CHECK entries every two
+  hours (lib/sync/schedule.ts), each a separate once-a-day cron because Hobby
+  allows nothing more frequent per entry (100 entries per project; docs read
+  2026-12-06). A check reads a few indexed rows and reaches the feed only
+  when an institution has come due since the feed was last asked (or a due
+  refresh is still missing four hours after a run that found it missing),
+  and never past six feed runs a day, past Sync now's request cap, or once
+  the Turso month passes a quarter of the free plan; a check that brings
+  nothing new skips insight regeneration. The demo answers a check before
+  touching its database: its reset runs on the nightly entry only, as it
+  did, or twelve resets a day could spend the month the reset cap guards.
+  The 00:00 UTC hour has no check, so nothing writes during the 00:30 local
+  backup. Turso, measured on the deployment's own meter that week: about 560
+  thousand rows read and 14 thousand written in the month's first six days,
+  page views included, at least six syncs among them, so a sync costs at
+  most about 90 thousand reads; three fetching checks a day at that bound is
+  about 8 million reads a month, under 2% of the free plan's 500 million,
+  and a skipped check reads tens of rows. Vercel's dashboard now marks Cron
+  Jobs legacy in favour of Schedules (beta); the check does not care what
+  fires it, so moving to Schedules later changes vercel.json only.
 - Provider health (`src/lib/health/`) derives status from LOCAL signals ONLY —
   last sync outcome, feed errors, stale balance dates, transaction-volume gaps.
   No network call on launch, ever. Adding a connector also means adding its

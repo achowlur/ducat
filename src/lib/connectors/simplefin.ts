@@ -49,7 +49,32 @@ interface SimplefinAccount {
 
 export interface SimplefinResponse {
   errors?: string[];
+  /**
+   * The bridge's STRUCTURED errors, which its developer guide says every
+   * response carries and every app must show its users. Read alongside
+   * `errors`: until 2026-12 only `errors` was read, so anything the bridge put
+   * here alone never reached /providers.
+   */
+  errlist?: unknown[];
   accounts?: SimplefinAccount[];
+}
+
+/** Every warning text the bridge sent, from both error fields, once each. */
+export function feedErrorTexts(data: SimplefinResponse): string[] {
+  const texts: string[] = [];
+  for (const e of data.errors ?? []) if (typeof e === 'string' && e.trim() !== '') texts.push(e.trim());
+  for (const e of Array.isArray(data.errlist) ? data.errlist : []) {
+    if (typeof e === 'string') {
+      if (e.trim() !== '') texts.push(e.trim());
+      continue;
+    }
+    if (e === null || typeof e !== 'object') continue;
+    const fields = e as Record<string, unknown>;
+    const msg = [fields.msg, fields.message].find((m): m is string => typeof m === 'string' && m.trim() !== '');
+    if (msg !== undefined) texts.push(msg.trim());
+    else if (typeof fields.code === 'string' && fields.code !== '') texts.push(`SimpleFIN reported ${fields.code}`);
+  }
+  return [...new Set(texts)];
 }
 
 /**
@@ -155,12 +180,13 @@ export class SimplefinConnector implements Connector {
       throw new Error(`SimpleFIN request failed: ${res.status} ${res.statusText}`);
     }
     const data = (await res.json()) as SimplefinResponse;
-    if (data.errors !== undefined && data.errors.length > 0) {
+    const reported = feedErrorTexts(data);
+    if (reported.length > 0) {
       // SimpleFIN uses errors for warnings too (e.g. "connect a bank");
       // surface them without failing the sync. The sync pipeline persists
       // them to SyncLog via feedWarnings().
-      this.warnings = [...new Set([...this.warnings, ...data.errors])];
-      console.warn('SimpleFIN reported:', data.errors.join('; '));
+      this.warnings = [...new Set([...this.warnings, ...reported])];
+      console.warn('SimpleFIN reported:', reported.join('; '));
     }
     this.cached = data;
     this.cachedSince = sinceUnix;

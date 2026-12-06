@@ -117,12 +117,15 @@ Import and sync:
   observation; health reads only the stored observation's age
   (RATE_STALE_DAYS: 7); Overview calls getProviderHealth at scope:
   'accounts' so the card costs it no round trip.
-- The cron hour (0 4 * * *, re-scored 2026-10-20) is TUNED to minimise the
-  oldest institution's balance age, with an hour of margin past the latest
-  publish in BOTH clock seasons — re-score every candidate hour before moving
-  it. Hobby fires ANYWHERE in the hour, never early, so a backup slot meant to
-  hold that night's sync sits AFTER the hour (05:30 UTC in DEPLOY.md); one
-  before it holds the night before's.
+- NO fixed hour is tuned any more (each institution's refresh drifts minutes
+  a day): ONE `?nightly=1` cron (04:00) always syncs and regenerates, never
+  capped; `?check=HH` crons every two hours reach the feed only when an
+  institution's last balance-date plus one cycle has passed (sync/schedule.ts),
+  capped per day, under Sync now's cap and a Turso share, skipping
+  regeneration when nothing changed. The demo acts on the nightly entry only;
+  the 00:00 UTC hour stays free for the backup. Hobby fires ANYWHERE in the
+  hour, never early, so a backup meant to hold the nightly sync sits AFTER
+  its hour (05:30 UTC in DEPLOY.md).
 
 Two databases (the one-line rule is in CLAUDE.md):
 - LOCAL MIRRORS CLOUD, always. Anything touching Turso DATA lands on the cloud

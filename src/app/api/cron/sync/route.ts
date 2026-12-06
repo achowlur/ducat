@@ -6,6 +6,8 @@ import { reseedDemo } from "../../../../lib/demo/reseed";
 import { demoResetDue, demoResetHold, recordDemoReset } from "../../../../lib/demo/resetDue";
 import { readUsage } from "../../../../lib/usage/limits";
 import { meterRequest } from "../../../../lib/usage/request";
+import { SyncAlreadyRunningError } from "../../../../lib/sync/lock";
+import { checkDecision, readCheckInput } from "../../../../lib/sync/schedule";
 import { runSync } from "../../../../lib/sync/sync";
 
 export const runtime = "nodejs";
@@ -42,6 +44,16 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!safeEqual(provided, `Bearer ${secret}`)) {
     return new Response("Unauthorized.", { status: 401 });
   }
+  // vercel.json fires this every two hours: one entry is the NIGHTLY run,
+  // which syncs (or resets the demo) as the single daily cron always did;
+  // the rest are CHECKS, which reach the feed only when a bank is due
+  // (lib/sync/schedule.ts).
+  const nightly = request.nextUrl.searchParams.has("nightly");
+
+  // The demo has no feed to check, and a reset at every check would spend the
+  // Turso month its reset cap exists to protect: it answers before touching
+  // the database or the meter.
+  if (isDemo() && !nightly) return Response.json({ ok: true, demo: "checks are for a live feed" });
   meterRequest();
 
   // The public demo has no feed: its nightly job puts the invented data back
@@ -73,9 +85,21 @@ export async function GET(request: NextRequest): Promise<Response> {
   }
 
   try {
-    const result = await runSync(prisma, new SimplefinConnector(accessUrl), {});
-    return Response.json({ ok: true, ...result });
+    const connector = new SimplefinConnector(accessUrl);
+    if (nightly) {
+      const result = await runSync(prisma, connector, {});
+      return Response.json({ ok: true, run: "nightly", ...result });
+    }
+    const decision = checkDecision(await readCheckInput(prisma, connector.type, new Date()));
+    if (!decision.fetch) return Response.json({ ok: true, run: "check", fetched: false, ...decision });
+    const result = await runSync(prisma, connector, { skipInsightsWhenUnchanged: true });
+    return Response.json({ ok: true, run: "check", fetched: true, ...decision, ...result });
   } catch (e) {
+    // A check landing on a Sync now in progress has nothing to add: that run
+    // is fetching already. The nightly run still fails loudly, as it always has.
+    if (!nightly && e instanceof SyncAlreadyRunningError) {
+      return Response.json({ ok: true, run: "check", fetched: false, reason: "a sync was already running" });
+    }
     const error = e instanceof Error ? e.message : "sync failed";
     return Response.json({ ok: false, error }, { status: 500 });
   }

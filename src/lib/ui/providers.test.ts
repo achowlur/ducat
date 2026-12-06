@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderHealth } from '../health/types';
-import { cronSummary, providersVerdict, showsProvider, STATUS_CHIP, STATUS_DOT } from './providers';
+import { cronSummary, providersVerdict, showsProvider, STATUS_CHIP, STATUS_DOT, syncScheduleSummary } from './providers';
 import vercelConfig from '../../../vercel.json';
 
 describe('cronSummary', () => {
@@ -11,8 +11,30 @@ describe('cronSummary', () => {
    * it, or this fails.
    */
   it('puts the SHIPPED schedule into words', () => {
-    expect(vercelConfig.crons[0].schedule).toBe('0 4 * * *');
-    expect(cronSummary(vercelConfig.crons[0].schedule)).toBe('once a day at 04:00 UTC');
+    expect(syncScheduleSummary(vercelConfig.crons)).toBe(
+      "once a day at 04:00 UTC, and again when a bank's next balance is due, checked 10 times a day",
+    );
+  });
+
+  it('says the check interval only when the checks are evenly spaced', () => {
+    const nightly = { path: '/api/cron/sync?nightly=1', schedule: '0 4 * * *' };
+    const check = (h: number) => ({ path: `/api/cron/sync?check=${h}`, schedule: `0 ${h} * * *` });
+    expect(syncScheduleSummary([nightly])).toBe('once a day at 04:00 UTC');
+    expect(syncScheduleSummary([nightly, check(6), check(9), check(12)])).toBe(
+      "once a day at 04:00 UTC, and again when a bank's next balance is due, checked every 3 hours",
+    );
+  });
+
+  it('prints the schedules verbatim when there is no single nightly entry', () => {
+    expect(syncScheduleSummary([{ path: '/api/cron/sync', schedule: '0 4 * * *' }])).toBe(
+      'on the schedules `0 4 * * *` (UTC)',
+    );
+    expect(
+      syncScheduleSummary([
+        { path: '/api/cron/sync?nightly=1', schedule: '0 4 * * *' },
+        { path: '/api/cron/sync?check=1', schedule: '*/15 * * * *' },
+      ]),
+    ).toBe('on the schedules `0 4 * * *`, `*/15 * * * *` (UTC)');
   });
 
   it('pads a single-digit hour, so it reads as a clock time', () => {

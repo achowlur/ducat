@@ -18,6 +18,13 @@ export interface SyncOptions {
   granularity?: PeriodGranularity;
   /** Skip insight regeneration (e.g. batching several CSV imports). */
   skipInsights?: boolean;
+  /**
+   * Regenerate insights only when the run CHANGED something: a new account, a
+   * balance newer than the stored one, a new row, a rule or a pair. The cron's
+   * checks pass it (schedule.ts), so a check that finds nothing new costs a
+   * few reads instead of a regeneration. The nightly run never does.
+   */
+  skipInsightsWhenUnchanged?: boolean;
 }
 
 export interface SyncResult {
@@ -26,6 +33,8 @@ export interface SyncResult {
   accountsCreated: number;
   accountsUpdated: number;
   snapshotsWritten: number;
+  /** Accounts created, or whose balance is NEWER than the one stored before the run. */
+  balancesAdvanced: number;
   transactionsImported: number;
   transactionsSkipped: number;
   rulesApplied: number;
@@ -194,6 +203,7 @@ async function runPipeline(
   let accountsCreated = 0;
   let accountsUpdated = 0;
   let snapshotsWritten = 0;
+  let balancesAdvanced = 0;
   const accountIdByExternalId = new Map<string, string>();
   // Accounts the operator combined into another (combine.ts): a brokerage
   // that keeps listing the emptied one must not bring it back. Passed over
@@ -223,6 +233,7 @@ async function runPipeline(
       });
       id = created.id;
       accountsCreated++;
+      balancesAdvanced++;
     } else {
       // type intentionally not updated: inference only guesses at creation;
       // a manual correction must survive re-syncs.
@@ -243,6 +254,7 @@ async function runPipeline(
       });
       id = existing.id;
       accountsUpdated++;
+      if (!a.isStale && a.balanceDate.getTime() > existing.balanceDate.getTime()) balancesAdvanced++;
     }
     accountIdByExternalId.set(a.externalId, id);
 
@@ -447,7 +459,8 @@ async function runPipeline(
   // fail the sync — refreshMortgageRate records its own failures in the
   // Setting it owns and keeps the last good observation standing.
   let insights: GenerateResult | null = null;
-  if (options.skipInsights !== true) {
+  const changed = balancesAdvanced > 0 || fresh.length > 0 || rulesApplied > 0 || pairs.length > 0;
+  if (options.skipInsights !== true && (options.skipInsightsWhenUnchanged !== true || changed)) {
     await refreshMortgageRate(prisma);
     insights = await generateInsights(prisma, { granularity: options.granularity });
   }
@@ -464,6 +477,7 @@ async function runPipeline(
     accountsCreated,
     accountsUpdated,
     snapshotsWritten,
+    balancesAdvanced,
     transactionsImported: fresh.length,
     transactionsSkipped: mappable.length - fresh.length,
     rulesApplied,
