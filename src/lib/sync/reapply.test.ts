@@ -156,4 +156,45 @@ describe("reapplyRules restore snapshot", () => {
     }
     expect(await prisma.transaction.count({ where: { flow: "TRANSFER" } })).toBe(0);
   });
+
+  // Pairing offers rows a rule made transfers, so a sync between a decision
+  // and its undo can pair one. The undo must not write half a pair back to
+  // spending; an unpaired row in the same snapshot still reverts.
+  it("leaves a row paired since the snapshot alone when the decision is undone", async () => {
+    const savings = await prisma.account.create({
+      data: {
+        externalId: "acc-2", connectorType: "SIMPLEFIN", institution: "Test Bank",
+        name: "Savings", type: "DEPOSITORY", currency: "USD",
+        balance: 500, balanceDate: utc(2026, 7, 12), isStale: false,
+      },
+    });
+    const partner = await prisma.transaction.create({
+      data: {
+        accountId: savings.id, externalId: "t-partner", date: utc(2026, 7, 5), amount: 40,
+        description: "TRANSFER FROM CHECKING", normalizedMerchant: "transfer from checking",
+        flow: "TRANSFER", source: "SIMPLEFIN", categorySource: "AGGREGATOR",
+      },
+    });
+    await prisma.rule.create({
+      data: {
+        priority: 50, matchField: "DESCRIPTION", matchOperator: "CONTAINS",
+        matchValue: "zelle to jane doe", setCategoryId: null, setFlow: "TRANSFER", enabled: true,
+      },
+    });
+    const { restore } = await reapplyRules(prisma);
+    expect(restore).toHaveLength(2);
+
+    const paired = await prisma.transaction.findFirstOrThrow({ where: { externalId: "t-uncategorized" } });
+    await prisma.transaction.update({ where: { id: paired.id }, data: { transferPairId: partner.id } });
+    await prisma.transaction.update({ where: { id: partner.id }, data: { transferPairId: paired.id } });
+
+    await prisma.rule.deleteMany({});
+    await restoreTransactions(prisma, restore);
+    const by = async (externalId: string) => prisma.transaction.findFirstOrThrow({ where: { externalId } });
+    expect((await by("t-uncategorized")).flow).toBe("TRANSFER");
+    expect((await by("t-already-groceries")).flow).toBe("OUTFLOW");
+
+    await prisma.transaction.update({ where: { id: paired.id }, data: { transferPairId: null, flow: "OUTFLOW" } });
+    await prisma.transaction.deleteMany({ where: { accountId: savings.id } });
+  });
 });

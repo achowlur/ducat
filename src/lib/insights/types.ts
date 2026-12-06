@@ -34,9 +34,9 @@ export interface AccountData {
   balance: number;
   balanceDate: Date;
   /**
-   * An aggregator-fed brokerage: the feed's balance values the PREVIOUS
-   * trading day's close, so a snapshot of it belongs to the market day
-   * before the local day it was stamped on (netWorth.ts marketDaySnapshots).
+   * An aggregator-fed brokerage: the feed's balance values a close already
+   * past when it is stamped, so a snapshot of it belongs to the market day
+   * it values (lib/marketDay.ts marketDayOf, netWorth.ts marketDaySnapshots).
    */
   priorClose?: boolean;
 }

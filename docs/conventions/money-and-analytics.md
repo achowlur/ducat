@@ -166,6 +166,37 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   the daily line's postingLag, which read the balance against the day's
   rows the same way. Market figures never moved: the account is not an
   investment account. Insights regenerate with the next sync.
+  The sweep's reverse on that cash account (2026-12-06): "REDEMPTION FROM
+  CORE ACCOUNT <core fund>" had no rule, and the fund's name ends "MONEY
+  MARKET", so the generic `\bmarket\b` rule at 990 filed it as groceries. A
+  flow-only pack rule at 202 now marks it TRANSFER, beside 201's purchase
+  wording (never an edit of it). Pairing never sees it either way: its words
+  are in the internal-activity pattern.
+- PAIRING OFFERS A CASH ROW A RULE ALREADY MADE A TRANSFER (2026-12-06), and
+  the NEAREST pair wins across the whole set. Observed on a copy of the real
+  database: money moved savings to checking one evening and checking to a
+  brokerage the next morning, one amount throughout. Checking's two legs
+  carried the brokerage's ACH name, which an operator rule marks TRANSFER, so
+  candidates were "not a transfer yet, or inside the box" and neither leg was
+  offered. The savings outflow paired with the brokerage's deposit a day away:
+  the wrong account was judged to fund the brokerage, and had the deposit been
+  absent the savings outflow would have counted as spending. Offering a rule
+  transfer cannot hide spending (it is excluded already) and the
+  internal-activity words still keep sweeps out, on a cash account as in the
+  box. Two guards came with it: a row already TRANSFER keeps what its rule
+  wrote, only its partner is named; and a rule decision's UNDO skips a row
+  paired since the snapshot, or it would write half a pair back to spending.
+  Pairing was also order-dependent: outflows were taken in date order, each
+  claiming its own nearest inflow, so an earlier outflow could take an inflow
+  posted beside a later one. Every candidate edge is now sorted by distance
+  (ties: earlier outflow, earlier inflow, input order). Measured over the
+  copy's unpaired history (simulation only; a sync pairs inside its own window
+  and history is not re-paired): the old candidate set found no pair left,
+  the new one ~215, almost all a rule transfer meeting its other side (card
+  payments, the monthly brokerage funding). Nine turned an ordinary row into a
+  transfer, every one a card account's "ONLINE PAYMENT" inflow meeting the
+  bank's rule-marked payment to it: card payments that had been counted as
+  inflows. A pair already won stays won; a wrong one is released by hand.
 - Anomaly baselines use only periods where the category actually had spending
   (`anomalies.ts`). Counting empty periods as $0 makes the median 0 for any
   category whose data starts partway through history — which, with accounts
@@ -468,3 +499,32 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   statement-text repair would not guess between two texts: nameless, so the
   payee grouping could not offer it; the ledger's Uncategorized filter shows
   it, the only outflow among linked repayments.
+
+- A FEED STAMP'S MARKET DAY DRIFTS WITH ITS HOUR (2026-12-06). The fixed
+  rule above (the local day before the stamp) was measured against the
+  feed's own stamps on brokerage accounts, read only across quiet
+  stretches where no row lies within days of either balance, so a balance
+  moves only with the market. The feed's stamp is not one evening hour:
+  some days it lands in the evening Eastern, some in the small hours of
+  the morning. An evening stamp holds the previous trading day's close; a
+  morning stamp (about 3am Eastern) holds the close of the trading day TWO
+  calendar days back, the night's update not yet in, so the one-day rule
+  put it a market day late, and a month end whose closing update arrived
+  on the morning of the 2nd went to the wrong month. Across three
+  accounts, a day-to-day move (or its absence) matched the market days a
+  rule assigned for 138 of 140 evening stamps and 88 of 88 morning stamps
+  under the rule below, against 91 of 140 and 64 of 88 under the one-day
+  rule. ONE rule fits every stamp: the market day is the last NYSE trading
+  day on or before the New York calendar day of the stamp less 30 hours
+  (lib/marketDay.ts marketDayOf; trading days are weekdays less the
+  exchange's full-day holidays, computed from its published rules, plus a
+  short list of unscheduled closures). The monthly figures
+  (marketDaySnapshots) and the daily line now call that one function, so
+  the two cannot date a balance differently; the daily line had also
+  shifted a statement's noon-UTC snapshot a day back, and now leaves it on
+  its day as the engine always did. The market's zone is New York whatever
+  DUCAT_TIMEZONE says: the reader's day and the market's are kept apart.
+  Stored snapshots keep the bank's stamp; dating happens at read time.
+  Read back on a copy of the mirror: one closed month's investment value
+  and its markets figure moved (its saved figure did not), and the month
+  before it was unchanged.

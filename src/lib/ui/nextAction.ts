@@ -198,8 +198,8 @@ export function nudgeCandidates(s: NudgeSources): Nudge[] {
     out.push({
       key: `recurring:${a.id}`,
       kind: "recurring",
-      text: `${a.text} and renews ${when}`,
-      short: `${name} renews ${when}`,
+      text: a.overdue === true ? `${a.text} and is due now` : `${a.text} and renews ${when}`,
+      short: a.overdue === true ? `${name} due now` : `${name} renews ${when}`,
       href: "/insights#recurring-charges",
       asOf: Date.parse(`${a.lastDate}T12:00:00Z`),
       order: a.daysAway,

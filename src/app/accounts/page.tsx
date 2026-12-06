@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { AccountTypeSelect } from "../../components/AccountTypeSelect";
 import { Sparkline } from "../../components/Sparkline";
-import { amount, shortDate } from "../../lib/ui/format";
+import { amount, shortDate, shortDateYear } from "../../lib/ui/format";
 import { accountsHref } from "../../lib/ui/accountFilter";
 import { getAccountsData } from "../../lib/ui/accounts";
 import { CHIP, COLUMN_HEADER, PageTitle } from "../../components/ui/headings";
@@ -12,6 +12,9 @@ import { AccountDisplayControls } from "../../components/AccountDisplayControls"
 import { withDatabaseNotice } from "../../components/DatabaseNotice";
 
 export const dynamic = "force-dynamic";
+
+/** A stored "2026-07-12" day in prose: "Jul 12, 2026", never the raw ISO string. */
+const dayLabel = (day: string): string => shortDateYear(new Date(`${day}T12:00:00Z`));
 
 /**
  * Snapshot history and transaction counts are context, not the reason to open
@@ -150,7 +153,7 @@ async function renderAccounts() {
                       <span className="inline-flex items-center gap-2">
                         <Sparkline values={a.snapshotSeries} totalCount={a.snapshotCount} />
                         <span className="text-[0.68rem] text-faint">
-                          {a.snapshotCount} snapshots, latest {a.latestSnapshotDate}
+                          {a.snapshotCount} snapshots, latest {a.latestSnapshotDate !== null && dayLabel(a.latestSnapshotDate)}
                           {a.snapshotCount > a.snapshotSeries.length && (
                             <span className="text-faint"> · last {a.snapshotSeries.length} shown</span>
                           )}
@@ -165,7 +168,7 @@ async function renderAccounts() {
                   <td className="hidden py-2 pr-3 text-[0.75rem] text-faint md:table-cell">
                     {a.txnCount > 0 ? (
                       <>
-                        <span className="font-money tabular">{a.txnCount}</span> txns · last {a.lastTxnDate}
+                        <span className="font-money tabular">{a.txnCount}</span> txns · last {a.lastTxnDate !== null && dayLabel(a.lastTxnDate)}
                       </>
                     ) : (
                       "no transactions"

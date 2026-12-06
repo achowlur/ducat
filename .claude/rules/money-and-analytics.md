@@ -31,9 +31,11 @@ anything below; several entries record "tried and failed, don't retry".
   the analyzers to the cent (report.test.ts).
 - Net worth history requires SNAPSHOTS; never reconstruct an investment
   balance from its TRADES, in either direction. An aggregator-fed
-  brokerage's feed snapshot is dated to the MARKET DAY it values (the local
-  day before its stamp: marketDaySnapshots, in the engine), as the daily
-  line dates it, or every month end from the feed is a trading day behind;
+  brokerage's feed snapshot is dated to the MARKET DAY it values (the last
+  NYSE trading day on or before the New York day of its stamp less 30
+  hours: lib/marketDay.ts marketDayOf, ONE function for marketDaySnapshots
+  in the engine and the daily line; never a fixed day back, never the
+  reader's zone), or every month end from the feed is a trading day behind;
   a statement's noon-UTC snapshot is a day already and stays. A CASH
   balance before its first snapshot rolls BACK from the nearest later one
   through the rows between, exact, a core sweep (isCoreSweep: "purchase into
@@ -83,6 +85,9 @@ anything below; several entries record "tried and failed, don't retry".
   non-MANUAL row in one is a TRANSFER by the ACCOUNT'S TYPE, before any rule
   is asked, user rules included. Dividends, sales and fees inside one are
   never income or spending; what it earned is the market-movement figure.
-  Pairing is still OFFERED an enclosed row that could cross the boundary;
+  Pairing is still OFFERED an enclosed row that could cross the boundary,
+  and a cash row a rule made TRANSFER on the same words test (its rule's
+  writes kept, a rule undo skips it once paired); the NEAREST pair wins
+  across the set;
   enclosed rows are counted apart and never in a rule's undo snapshot;
   retyping OUT of INVESTMENT releases them (releaseClosedBox).

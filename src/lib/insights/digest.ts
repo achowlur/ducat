@@ -152,6 +152,17 @@ const MIN_CATEGORY_SAMPLES = 2;
  */
 const DRIFT_BASELINE_PERIODS = 12;
 
+/**
+ * A category's rise is news only when it is material BOTH ways: at least this
+ * many dollars over its baseline in the month AND at least this share of the
+ * baseline. MIN_STAKE alone annualises, so a rent category up $6.50 on a
+ * large baseline read as ~$78/yr of drift and was flagged; a dollar floor
+ * alone would flag a large category's ordinary wobble, a share alone a small
+ * category's pocket change.
+ */
+export const DRIFT_MIN_DELTA = 25;
+export const DRIFT_MIN_SHARE = 0.1;
+
 function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
@@ -218,6 +229,7 @@ export function computeDigest(input: {
       // Increases only. A category falling is good news and does not need
       // attention; /trends already shows it either way.
       if (delta <= 0) continue;
+      if (delta < DRIFT_MIN_DELTA || delta < baseline * DRIFT_MIN_SHARE) continue;
       items.push({
         kind: 'CATEGORY_DRIFT',
         subject: c.categoryName ?? 'Uncategorized',

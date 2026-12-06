@@ -278,10 +278,11 @@ generated Prisma client is gitignored, so this step is what creates it on Vercel
 ## 7 · Verify the deployment
 
 - **Auth:** open the URL → you should hit the login screen. Enter your password.
-- **Cron:** Vercel → Project → Cron Jobs lists `/api/cron/sync` (daily 04:00 UTC).
-  Trigger it manually, or:
+- **Cron:** Vercel → Project → Cron Jobs lists `/api/cron/sync?nightly=1` (daily
+  04:00 UTC) and the `/api/cron/sync?check=HH` entries, which sync only when a
+  bank's next balance is due. Trigger the nightly run manually, or:
   ```bash
-  curl -H "Authorization: Bearer <CRON_SECRET>" https://<your-deployment>.vercel.app/api/cron/sync
+  curl -H "Authorization: Bearer <CRON_SECRET>" "https://<your-deployment>.vercel.app/api/cron/sync?nightly=1"
   ```
   A wrong/absent token returns 401; a correct one returns a JSON sync summary.
 - **Headers:**

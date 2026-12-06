@@ -173,6 +173,52 @@ describe('computeDigest', () => {
     expect(items).toEqual([]); // $0.20 x 12 = $2.40/yr
   });
 
+  it('does not call a few dollars on a large baseline a drift', () => {
+    // $6.50 a month is $78/yr, over MIN_STAKE, but it is neither $25 nor 10%.
+    const items = computeDigest({
+      ...base,
+      spending: spending([{ name: 'Rent & Housing', spending: 2156.5 }]),
+      priorSpending: [
+        spending([{ name: 'Rent & Housing', spending: 2150 }]),
+        spending([{ name: 'Rent & Housing', spending: 2150 }]),
+      ],
+    });
+    expect(items).toEqual([]);
+  });
+
+  it('needs the dollar floor AND the share: big share of a small category, or big dollars on a huge one, is not enough', () => {
+    const items = computeDigest({
+      ...base,
+      // +$20 is 50% of $40, under $25.
+      spending: spending([
+        { name: 'Parking', spending: 60 },
+        // +$150 is $150 over, but 5% of $3,000.
+        { name: 'Rent & Housing', spending: 3150 },
+      ]),
+      priorSpending: [
+        spending([{ name: 'Parking', spending: 40 }, { name: 'Rent & Housing', spending: 3000 }]),
+        spending([{ name: 'Parking', spending: 40 }, { name: 'Rent & Housing', spending: 3000 }]),
+      ],
+    });
+    expect(items).toEqual([]);
+  });
+
+  it('still flags a real jump, from the floor up', () => {
+    const items = computeDigest({
+      ...base,
+      spending: spending([
+        { name: 'Groceries', spending: 520 },
+        { name: 'Coffee', spending: 125 }, // exactly $25 and 25% over
+      ]),
+      priorSpending: [
+        spending([{ name: 'Groceries', spending: 400 }, { name: 'Coffee', spending: 100 }]),
+        spending([{ name: 'Groceries', spending: 400 }, { name: 'Coffee', spending: 100 }]),
+      ],
+    });
+    expect(items.map((i) => i.subject)).toEqual(['Groceries', 'Coffee']);
+    expect(items[0].stake).toBe(1440);
+  });
+
   it('keeps a $95 annual fee, which an absolute $100 floor would have discarded', () => {
     const items = computeDigest({
       ...base,

@@ -46,6 +46,21 @@ describe('upcomingCommitments', () => {
     expect(total).toBe(15.99);
   });
 
+  it('counts a charge due over the weekend and not yet posted in the window', () => {
+    // Due Saturday the 5th; on Sunday the 6th the bank has not posted it.
+    const plan = sub({ merchant: 'photo backup', lastDate: '2026-11-05', averageAmount: 8.25, lastAmount: 8.25 });
+    const sunday = upcomingCommitments([plan], [], utc(2026, 12, 6));
+    expect(sunday.items).toHaveLength(1);
+    expect(iso(sunday.items[0].dueDate)).toBe('2026-12-05');
+    expect(sunday.items[0].overdue).toBe(true);
+    expect(sunday.items[0].daysAway).toBe(0);
+    expect(sunday.total).toBe(8.25);
+    // Past the posting grace it rolls to January's, still inside 30 days.
+    const later = upcomingCommitments([plan], [], utc(2026, 12, 9));
+    expect(iso(later.items[0].dueDate)).toBe('2027-01-05');
+    expect(later.items[0].overdue).toBe(false);
+  });
+
   it('excludes charges beyond the window', () => {
     // Yearly, last charged in March — the next is eight months out.
     const yearly = sub({ merchant: 'annual fee', cadence: 'YEARLY', lastDate: '2026-03-01' });

@@ -6,7 +6,7 @@ import type { RecentMonths } from "../../lib/insights/recentMonths";
 import { droppedNote, shortNote, windowSpan } from "../../lib/ui/recentMonthsNote";
 import { GOAL_RATE_MIN_MONTHS } from "../../lib/insights/goals";
 import { monthlyPiti, type ReadinessAssessment } from "../../lib/insights/readiness";
-import { money, monthLabel, shortDate, titleCase } from "../../lib/ui/format";
+import { money, monthLabel, shortDate, shortDateYear, titleCase } from "../../lib/ui/format";
 import { ASSUMED_CHIP, CHIP, FIELD_LABEL, PageTitle, PROJECTED_CHIP, SectionTitle, SubsectionTitle } from "../../components/ui/headings";
 import { RecurringAlerts } from "../../components/RecurringAlerts";
 import { NetWorthGoalPanel } from "../../components/NetWorthGoalPanel";
@@ -38,14 +38,24 @@ const TONE_MARK: Record<Exclude<InsightRow["tone"], "neutral">, string> = {
   pos: "bg-pos",
 };
 
-/** A live plan's next charge: "in 20d · Nov 5" inside the window, the date beyond it, then the amount. */
-function NextCharge({ next }: { next: { date: Date; daysAway: number; amount: number } }) {
+/** When a next charge inside the window falls: "today" or "in 20d". */
+function inDays(daysAway: number): string {
+  return daysAway === 0 ? "today" : `in ${daysAway}d`;
+}
+
+/**
+ * A live plan's next charge: "in 20d · Nov 5" inside the window, the date
+ * beyond it, "expected · Dec 5" for one due and not yet posted, then the amount.
+ */
+function NextCharge({ next }: { next: { date: Date; daysAway: number; overdue: boolean; amount: number } }) {
   return (
     <span className="whitespace-nowrap font-money text-[0.78rem] tabular">
       <span className="text-faint">
-        {next.daysAway <= 30
-          ? `${next.daysAway === 0 ? "today" : `in ${next.daysAway}d`} · ${shortDate(next.date)}`
-          : `next ${shortDate(next.date)}`}
+        {next.overdue
+          ? `expected · ${shortDate(next.date)}`
+          : next.daysAway <= 30
+            ? `${inDays(next.daysAway)} · ${shortDate(next.date)}`
+            : `next ${shortDate(next.date)}`}
       </span>{" "}
       {money(next.amount)}
     </span>
@@ -63,7 +73,9 @@ function InsightRowView({ row }: { row: InsightRow }) {
     next === undefined
       ? row.facts
       : [
-          `next ${shortDate(next.date)}${next.daysAway <= 30 ? `, ${next.daysAway === 0 ? "today" : `in ${next.daysAway}d`}` : ""}`,
+          next.overdue
+            ? `due ${shortDate(next.date)}, not posted yet`
+            : `next ${shortDate(next.date)}${next.daysAway <= 30 ? `, ${inDays(next.daysAway)}` : ""}`,
           ...row.facts,
         ];
   return (
@@ -293,7 +305,7 @@ function ReadinessBlock({
         >
           <span className={ASSUMED_CHIP}>Assumed</span>
           <span>
-            rate{c.rateSource !== undefined && ` (${c.rateSource.provider} ${c.rateSource.seriesId})`}, term, tax, insurance, PMI, closing · as of {c.asOf}
+            rate{c.rateSource !== undefined && ` (${c.rateSource.provider} ${c.rateSource.seriesId})`}, term, tax, insurance, PMI, closing · as of {shortDateYear(new Date(`${c.asOf}T12:00:00Z`))}
           </span>
           {/* The native marker is hidden and the only preview was a title
               attribute, so nothing at all said the five numbers the whole
@@ -311,7 +323,7 @@ function ReadinessBlock({
           {c.insurancePctYr}%/yr · PMI {c.pmiPctYr}%/yr below {c.downPct}% down · closing{" "}
           {c.closingPct}% of price
           {c.rateSource !== undefined &&
-            ` · rate from ${c.rateSource.provider} ${c.rateSource.seriesId}, observed ${c.asOf}`}
+            ` · rate from ${c.rateSource.provider} ${c.rateSource.seriesId}, observed ${shortDateYear(new Date(`${c.asOf}T12:00:00Z`))}`}
         </p>
       </details>
     </div>
@@ -636,7 +648,7 @@ async function renderInsights({
                 {titleCase(c.merchant)}{" "}
                 <span className={`${CHIP} border border-rule text-faint`}>declared</span>
               </span>
-              <NextCharge next={{ date: c.dueDate, daysAway: c.daysAway, amount: c.amount }} />
+              <NextCharge next={{ date: c.dueDate, daysAway: c.daysAway, overdue: c.overdue, amount: c.amount }} />
             </div>
           ))}
           {lapsed.length > 0 && (

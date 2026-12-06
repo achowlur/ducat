@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { Connector, NormalizedAccount, NormalizedTransaction } from '../../types/contracts';
 import { PrismaClient } from '../../generated/prisma/client';
 import { applyRules, userCategoryRuleFor, type RuleData, type RuleTxn } from './rules';
-import { installRulePack } from './rulePack';
+import { installRulePack, reapplyRules } from './rulePack';
 import { runSync } from './sync';
 import { detectTransferPairs } from './transfers';
 
@@ -144,6 +144,28 @@ describe('detectTransferPairs', () => {
     ]);
     expect(pairs).toEqual([{ outId: 'out1', inId: 'in-near' }]);
   });
+
+  // Two outflows of one amount, one inflow posted beside the LATER outflow.
+  // Taking outflows in date order let the earlier one claim it a day away.
+  it('lets the nearest pair win across the set, not the earliest outflow', () => {
+    const at = (d: number, h: number) => new Date(Date.UTC(2026, 6, d, h));
+    const pairs = detectTransferPairs([
+      cand('early-out', 'savings', at(3, 5), -250),
+      cand('late-out', 'checking', at(4, 12), -250),
+      cand('in', 'brokerage', at(4, 5), 250),
+    ]);
+    expect(pairs).toEqual([{ outId: 'late-out', inId: 'in' }]);
+  });
+
+  it('breaks an equal distance on the earlier outflow, whatever order the rows arrive in', () => {
+    const rows = [
+      cand('out-b', 'savings', utc(2026, 7, 4), -250),
+      cand('out-a', 'checking', utc(2026, 7, 2), -250),
+      cand('in', 'brokerage', utc(2026, 7, 3), 250),
+    ];
+    expect(detectTransferPairs(rows)).toEqual([{ outId: 'out-a', inId: 'in' }]);
+    expect(detectTransferPairs([...rows].reverse())).toEqual([{ outId: 'out-a', inId: 'in' }]);
+  });
 });
 
 describe('runSync integration', () => {
@@ -236,6 +258,24 @@ describe('runSync integration', () => {
     expect(inn.transferPairId).toBe(out.id);
 
     expect(await prisma.setting.findUnique({ where: { key: 'lastSync:SIMPLEFIN' } })).not.toBeNull();
+  });
+
+  // The cron's checks (schedule.ts) pass skipInsightsWhenUnchanged: a check
+  // that finds the feed as it was must cost reads, not a regeneration.
+  it('skips regeneration on an unchanged run only when asked, and regenerates on a newer balance', async () => {
+    const since = utc(2026, 6, 1);
+    const same = await runSync(prisma, new FakeConnector(accounts, transactions), { since, skipInsightsWhenUnchanged: true });
+    expect(same.balancesAdvanced).toBe(0);
+    expect(same.transactionsImported).toBe(0);
+    expect(same.insights).toBeNull();
+
+    const nightly = await runSync(prisma, new FakeConnector(accounts, transactions), { since });
+    expect(nightly.insights).not.toBeNull();
+
+    const newer = accounts.map((a, i) => (i === 0 ? { ...a, balance: 4100, balanceDate: utc(2026, 7, 13) } : a));
+    const moved = await runSync(prisma, new FakeConnector(newer, transactions), { since, skipInsightsWhenUnchanged: true });
+    expect(moved.balancesAdvanced).toBe(1);
+    expect(moved.insights).not.toBeNull();
   });
 
   it('persists a SyncLog on success and on failure', async () => {
@@ -450,5 +490,122 @@ describe('runSync: the sweep into the core position', () => {
 
     const cashFlow = await prisma.insight.findFirstOrThrow({ where: { type: 'CASH_FLOW_TREND', period: '2026-07' } });
     expect((cashFlow.payload as { income: number }).income).toBe(3000); // the salary alone
+  });
+});
+
+// Money moved on through a middle account: savings to checking one evening,
+// checking to a brokerage the next morning, all of one amount. Checking's two
+// legs carry the brokerage's ACH name, which a user rule marks TRANSFER. Left
+// out of pairing, they let the savings outflow pair with the brokerage deposit,
+// so the wrong account was judged to fund the brokerage. Offered, each leg
+// meets the row posted beside it. A core sweep of the same amount on the
+// savings account (a cash account the box does not cover) stays out.
+describe('runSync: rule transfers on cash accounts are offered to pairing', () => {
+  let dir: string;
+  let prisma: PrismaClient;
+  let movesId: string;
+
+  const at = (d: number, h: number) => new Date(Date.UTC(2026, 7, d, h));
+  const accounts: NormalizedAccount[] = [
+    { externalId: 'ext-checking', connectorType: 'SIMPLEFIN', institution: 'Test Bank', name: 'Checking 0001', type: 'DEPOSITORY', currency: 'USD', balance: 2000, balanceDate: at(12, 12), isStale: false },
+    { externalId: 'ext-savings', connectorType: 'SIMPLEFIN', institution: 'Test Brokerage', name: 'Savings 0002', type: 'DEPOSITORY', currency: 'USD', balance: 6000, balanceDate: at(12, 12), isStale: false },
+    { externalId: 'ext-brokerage', connectorType: 'SIMPLEFIN', institution: 'Test Brokerage', name: 'Brokerage 0003', type: 'INVESTMENT', currency: 'USD', balance: 9000, balanceDate: at(12, 12), isStale: false },
+  ];
+  const txn = (acct: string, externalId: string, date: Date, amount: number, description: string): NormalizedTransaction => ({
+    accountExternalId: acct, externalId, date, amount, description, normalizedMerchant: description.toLowerCase(),
+    flow: amount >= 0 ? 'INFLOW' : 'OUTFLOW', source: 'SIMPLEFIN',
+  });
+  const transactions = [
+    txn('ext-savings', 't-savings-out', at(3, 5), -375, 'Electronic Funds Transfer Paid (Cash)'),
+    txn('ext-checking', 't-checking-in', at(3, 12), 375, 'ACME BKG SVC MONEYLINE 0002'),
+    txn('ext-brokerage', 't-brokerage-in', at(4, 5), 375, 'Electronic Funds Transfer Received (Cash)'),
+    txn('ext-checking', 't-checking-out', at(4, 12), -375, 'ACME BKG SVC MONEYLINE 0003'),
+    // A sweep on the savings account in the same window, of the same amount.
+    txn('ext-savings', 't-sweep', at(3, 12), 375, 'REDEMPTION FROM CORE ACCOUNT ANYFUND MONEY MARKET (Cash)'),
+  ];
+
+  class ChainConnector implements Connector {
+    readonly type = 'SIMPLEFIN';
+    constructor(private txns: NormalizedTransaction[]) {}
+    listAccounts(): Promise<NormalizedAccount[]> {
+      return Promise.resolve(accounts);
+    }
+    fetchTransactions(since: Date): Promise<NormalizedTransaction[]> {
+      return Promise.resolve(this.txns.filter((t) => t.date.getTime() >= since.getTime()));
+    }
+  }
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'ducat-chain-test-'));
+    const url = `file:${join(dir, 'test.db').replace(/\\/g, '/')}`;
+    const factory = new PrismaBetterSqlite3({ url });
+    const conn = await factory.connect();
+    const migrationsDir = join(process.cwd(), 'prisma', 'migrations');
+    for (const name of readdirSync(migrationsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()) {
+      await conn.executeScript(readFileSync(join(migrationsDir, name, 'migration.sql'), 'utf8'));
+    }
+    await conn.dispose();
+    prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }) });
+    await installRulePack(prisma);
+    // The operator's own rule: a transfer that also files the moves together.
+    movesId = (await prisma.category.create({ data: { name: 'Account moves' } })).id;
+    await prisma.rule.create({
+      data: {
+        priority: 50, matchField: 'DESCRIPTION', matchOperator: 'CONTAINS',
+        matchValue: 'moneyline', setCategoryId: movesId, setFlow: 'TRANSFER', enabled: true,
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const byExternalId = (externalId: string) => prisma.transaction.findFirstOrThrow({ where: { externalId } });
+
+  it('pairs each leg with the one posted beside it', async () => {
+    const result = await runSync(prisma, new ChainConnector(transactions), { since: at(1, 0) });
+    expect(result.transfersLinked).toBe(2);
+
+    const savingsOut = await byExternalId('t-savings-out');
+    const checkingIn = await byExternalId('t-checking-in');
+    const checkingOut = await byExternalId('t-checking-out');
+    const brokerageIn = await byExternalId('t-brokerage-in');
+    expect(savingsOut.transferPairId).toBe(checkingIn.id);
+    expect(checkingIn.transferPairId).toBe(savingsOut.id);
+    expect(checkingOut.transferPairId).toBe(brokerageIn.id);
+    expect(brokerageIn.transferPairId).toBe(checkingOut.id);
+    expect(savingsOut.flow).toBe('TRANSFER');
+
+    // The rule's own writes stand: pairing only named the other side.
+    expect([checkingIn.categoryId, checkingIn.categorySource]).toEqual([movesId, 'RULE']);
+    expect([checkingOut.categoryId, checkingOut.categorySource]).toEqual([movesId, 'RULE']);
+
+    // The sweep moves nothing and meets nothing.
+    const sweep = await byExternalId('t-sweep');
+    expect([sweep.flow, sweep.transferPairId]).toEqual(['TRANSFER', null]);
+  });
+
+  it('never undoes a pair it already won, on a later sync or a reapply of the rules', async () => {
+    const result = await runSync(prisma, new ChainConnector(transactions), { since: at(1, 0) });
+    expect(result.transfersLinked).toBe(0);
+    await reapplyRules(prisma);
+    const checkingIn = await byExternalId('t-checking-in');
+    expect(checkingIn.transferPairId).toBe((await byExternalId('t-savings-out')).id);
+    expect(checkingIn.flow).toBe('TRANSFER');
+  });
+
+  it('never offers a MANUAL row, rule transfer or not', async () => {
+    const out = txn('ext-checking', 't-manual-out', at(8, 12), -180, 'ACME BKG SVC MONEYLINE 0002');
+    const inn = txn('ext-savings', 't-manual-in', at(8, 14), 180, 'Electronic Funds Transfer Received (Cash)');
+    await runSync(prisma, new ChainConnector([out]), { since: at(7, 0) });
+    const decided = await byExternalId('t-manual-out');
+    await prisma.transaction.update({ where: { id: decided.id }, data: { categorySource: 'MANUAL', flow: 'OUTFLOW', categoryId: null } });
+
+    const result = await runSync(prisma, new ChainConnector([out, inn]), { since: at(7, 0) });
+    expect(result.transfersLinked).toBe(0);
+    const after = await byExternalId('t-manual-out');
+    expect([after.flow, after.categorySource, after.transferPairId]).toEqual(['OUTFLOW', 'MANUAL', null]);
   });
 });

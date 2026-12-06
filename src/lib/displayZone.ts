@@ -16,10 +16,10 @@
  * empty string, which every Intl call then refused as a time zone. A fresh
  * install's first sync took down every page that prints an instant.
  *
- * It lives here, under lib, because the insights engine reads it too: a
- * brokerage's balance belongs to the market day it values, which is a local
- * day (insights/netWorth.ts marketDaySnapshots), and the engine cannot
- * reach up into the UI for it.
+ * It lives here, under lib, so the insights engine can read it without
+ * reaching up into the UI. The MARKET's day is not this zone's: a
+ * brokerage's close belongs to a New York trading day (lib/marketDay.ts),
+ * whatever zone the reader lives in.
  */
 export const DISPLAY_TZ =
   process.env.DUCAT_TIMEZONE?.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone;

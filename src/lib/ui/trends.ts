@@ -138,8 +138,8 @@ export async function getTrendsSource(): Promise<TrendsSource> {
       }),
     ),
     daily: dailyNetWorth({
-      // A brokerage fed by an aggregator reports the previous trading day's
-      // close: dated back a day so the daily line follows its market day.
+      // A brokerage fed by an aggregator reports a close already past:
+      // dated to the market day it values (lib/marketDay.ts), so the daily line follows it.
       accounts: accounts.map((a) => ({ ...a, priorClose: a.type === "INVESTMENT" && pollsForBalances(a.connectorType) })),
       snapshots: snapshots.map((s) => ({ accountId: s.accountId, date: s.date, balance: Number(s.balance) })),
       txns,

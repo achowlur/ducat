@@ -1,12 +1,12 @@
 import Link from "next/link";
 import {
-  cronSummary,
   getBackupSignal,
   getProvidersData,
   LOGS_PAGE_SIZE,
   providersVerdict,
   STATUS_CHIP,
   STATUS_DOT,
+  syncScheduleSummary,
 } from "../../lib/ui/providers";
 import { calendarDaysAgo, dateTime } from "../../lib/ui/format";
 import { isCloudMode, isTotpConfigured } from "../../lib/auth/mode";
@@ -19,7 +19,7 @@ import { readUsage, usageLines } from "../../lib/usage/limits";
 
 export const dynamic = "force-dynamic";
 
-const CRON_SCHEDULE = vercelConfig.crons[0].schedule;
+const CRONS = vercelConfig.crons;
 
 /**
  * What cloud mode costs you, in the operator's own words from DEPLOY.md.
@@ -119,7 +119,7 @@ async function renderProviders({
               the sentence cannot drift from the cron that fires. */}
           {cloud ? (
             <>
-              It syncs automatically {cronSummary(CRON_SCHEDULE)}, and whenever you press Sync now on
+              It syncs automatically {syncScheduleSummary(CRONS)}, and whenever you press Sync now on
               Overview.
             </>
           ) : (

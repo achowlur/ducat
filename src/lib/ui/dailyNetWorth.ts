@@ -1,4 +1,5 @@
 import { crossingAmount, isCoreSweep } from "../insights/netWorth";
+import { isStatementDay, marketDayOf } from "../marketDay";
 
 /**
  * Net worth DAY by day, for the stretch where every account has a balance:
@@ -13,11 +14,13 @@ import { crossingAmount, isCoreSweep } from "../insights/netWorth";
  *   feed that did not refresh) leaves its last one standing, so a balance
  *   counts for up to CARRY_DAYS days after its own. The monthly figures treat
  *   a balance that recent as current too (netWorth.ts).
- * - a brokerage's balance from the feed values the PREVIOUS trading day's
- *   close (its Saturday update moved with Friday's market, its Monday update
- *   not at all): an account marked `priorClose` is dated a day back, so each
- *   point lines up with its market day and a transfer with the balance that
- *   shows it.
+ * - a brokerage's balance from the feed values a close already past (an
+ *   evening stamp the previous trading day's, an early-morning one the
+ *   close two days back): an account marked `priorClose` is dated to the
+ *   market day it values (lib/marketDay.ts marketDayOf, the function the
+ *   monthly figures date it by), so each point lines up with its market day
+ *   and a transfer with the balance that shows it. A statement's noon-UTC
+ *   snapshot is a day already and stays on it.
  * A day where any account's newest balance is older than that is LEFT OUT and
  * listed (`missing`), never guessed. An account whose last balance is zero with
  * nothing since is closed and counts as zero; one with no balance yet is not
@@ -165,7 +168,7 @@ export function dayLabel(key: string): string {
 }
 
 export function dailyNetWorth(input: {
-  /** `priorClose`: the feed's balance values the previous trading day's close (an aggregator-fed brokerage). */
+  /** `priorClose`: the feed's balance values a close already past (an aggregator-fed brokerage), dated by marketDayOf. */
   accounts: readonly { id: string; name: string; type: string; priorClose?: boolean }[];
   snapshots: readonly { accountId: string; date: Date; balance: number }[];
   txns: readonly { accountId: string; date: Date; amount: number; description: string; flow?: string; internalMove?: boolean }[];
@@ -176,10 +179,11 @@ export function dailyNetWorth(input: {
 }): DailyNetWorth {
   const { accounts, snapshots, txns, dayOf, today } = input;
 
-  // Each account's balance per local day: the latest instant that day, a
-  // day earlier for a balance that values the close before it.
+  // Each account's balance per local day: the latest instant that day, or
+  // for a balance that values a past close, that close's market day.
   const prior = new Set(accounts.filter((a) => a.priorClose === true).map((a) => a.id));
-  const dayFor = (id: string, d: Date) => (prior.has(id) ? addDays(dayOf(d), -1) : dayOf(d));
+  const dayFor = (id: string, d: Date) =>
+    !prior.has(id) ? dayOf(d) : isStatementDay(d) ? d.toISOString().slice(0, 10) : marketDayOf(d);
   const byAccount = new Map<string, Map<string, { at: number; balance: number }>>();
   const newest = new Map<string, { at: number; balance: number }>();
   for (const s of snapshots) {
