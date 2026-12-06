@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   annualisedTotal,
+  DUE_GRACE_DAYS,
   isActive,
+  nextDueDate,
   mergeDetectedSubscriptions,
   missedCharge,
   nextChargeOf,
@@ -164,8 +166,39 @@ describe('nextChargeOf', () => {
     expect(nextChargeOf(raised, now).amount).toBe(34);
   });
 
-  it('never offers a date already gone by, and clamps a 31st into a short month', () => {
+  it('rolls past a date gone by longer than the posting grace, and clamps a 31st into a short month', () => {
     expect(iso(nextChargeOf(charge({ merchant: 'gym', lastDate: '2026-06-05' }), now).date)).toBe('2026-08-05');
     expect(iso(nextChargeOf(charge({ merchant: 'gym', lastDate: '2026-01-31' }), new Date('2026-02-10T12:00:00Z')).date)).toBe('2026-02-28');
+  });
+
+  // A monthly charge due Saturday the 5th that the bank has not posted by the
+  // 6th is still the next charge, not "the 5th of next month".
+  it('keeps a charge due yesterday or over a weekend as the next one, flagged overdue', () => {
+    const plan = charge({ merchant: 'cloud storage', lastDate: '2026-11-05', averageAmount: 12.5 });
+    const sunday = nextChargeOf(plan, new Date('2026-12-06T09:00:00Z'));
+    expect(iso(sunday.date)).toBe('2026-12-05');
+    expect(sunday.overdue).toBe(true);
+    expect(sunday.daysAway).toBe(0);
+    expect(iso(nextChargeOf(plan, new Date('2026-12-08T09:00:00Z')).date)).toBe('2026-12-05'); // 3 days on
+    const rolled = nextChargeOf(plan, new Date('2026-12-09T09:00:00Z')); // past the grace
+    expect(iso(rolled.date)).toBe('2027-01-05');
+    expect(rolled.overdue).toBe(false);
+  });
+
+  it('is not overdue on the due day, and a charge that posted today is never its own next one', () => {
+    const plan = charge({ merchant: 'cloud storage', lastDate: '2026-11-05' });
+    const dueDay = nextChargeOf(plan, new Date('2026-12-05T09:00:00Z'));
+    expect(iso(dueDay.date)).toBe('2026-12-05');
+    expect(dueDay.overdue).toBe(false);
+    const weekly = charge({ merchant: 'meal kit', cadence: 'WEEKLY', lastDate: '2026-12-05' });
+    expect(iso(nextChargeOf(weekly, new Date('2026-12-05T18:00:00Z')).date)).toBe('2026-12-12');
+    expect(iso(nextChargeOf(weekly, new Date('2026-12-06T09:00:00Z')).date)).toBe('2026-12-12');
+  });
+
+  it('nextDueDate gives the grace exactly DUE_GRACE_DAYS', () => {
+    const last = new Date('2026-11-05T12:00:00Z');
+    const day = (d: string) => new Date(`${d}T09:00:00Z`);
+    expect(iso(nextDueDate(last, 'MONTHLY', day(`2026-12-${String(5 + DUE_GRACE_DAYS).padStart(2, '0')}`)))).toBe('2026-12-05');
+    expect(iso(nextDueDate(last, 'MONTHLY', day(`2026-12-${String(6 + DUE_GRACE_DAYS).padStart(2, '0')}`)))).toBe('2027-01-05');
   });
 });

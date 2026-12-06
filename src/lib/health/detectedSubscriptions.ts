@@ -1,5 +1,6 @@
 import type { RecurringCadence, SharedPlanPayload } from '../../types/contracts';
 import { costNow, longestGapDays } from '../insights/recurring';
+import { POSTING_LAG_DAYS } from '../insights/suggestReimbursements';
 import { projectNextPayment } from './subscriptions';
 
 /**
@@ -111,19 +112,53 @@ export function missedCharge(charge: DetectedCharge, asOf: Date): Date | null {
 }
 
 /**
- * A live plan's next charge, as the commitments window projects it: from its
- * last real charge, stepped past the start of today (so a date already gone
- * by is never offered), at the raised price when the last charge raised it.
- * The caller decides whether the plan is live: a lapsed or MISSED one has no
- * next charge to promise. A shared plan's next charge is the operator's share.
+ * Days a charge may sit past its due date, not yet posted, before the plan
+ * is read as having moved on to the next cycle: the bank's posting lag, the
+ * same allowance reimbursement matching gives a repayment.
  */
-export function nextChargeOf(charge: DetectedCharge, now: Date): { date: Date; daysAway: number; amount: number } {
+export const DUE_GRACE_DAYS = POSTING_LAG_DAYS;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The billing date a plan is waiting on: the first step from its last real
+ * charge that is not more than DUE_GRACE_DAYS gone by. Stepping straight past
+ * yesterday dropped a cycle: a monthly charge due on a Saturday the 5th that
+ * the bank had not posted by the 6th read as "next: the 5th of next month"
+ * and left the next 30 days' total. Always at least one step past the last
+ * charge, so a charge that posted today is never its own next one.
+ */
+export function nextDueDate(lastCharge: Date, cadence: RecurringCadence, now: Date): Date {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const date = projectNextPayment(new Date(`${charge.lastDate}T12:00:00Z`), charge.cadence, null, new Date(today - 1));
+  const cutoff = Math.max(today - DUE_GRACE_DAYS * DAY_MS - 1, lastCharge.getTime());
+  return projectNextPayment(lastCharge, cadence, null, new Date(cutoff));
+}
+
+export interface NextCharge {
+  date: Date;
+  /** Whole days from today; 0 for today and for a charge already due. */
+  daysAway: number;
+  /** Due before today and not yet posted (inside DUE_GRACE_DAYS). */
+  overdue: boolean;
+  amount: number;
+}
+
+/**
+ * A live plan's next charge, as the commitments window projects it: from its
+ * last real charge to the billing date it is waiting on (nextDueDate: one
+ * that went by in the last few days and has not posted yet is still the next
+ * charge, flagged overdue), at the raised price when the last charge raised
+ * it. The caller decides whether the plan is live: a lapsed or MISSED one has
+ * no next charge to promise. A shared plan's next charge is the operator's share.
+ */
+export function nextChargeOf(charge: DetectedCharge, now: Date): NextCharge {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const date = nextDueDate(new Date(`${charge.lastDate}T12:00:00Z`), charge.cadence, now);
   const dueDay = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
   return {
     date,
-    daysAway: Math.max(0, Math.round((dueDay - today) / 86_400_000)),
+    daysAway: Math.max(0, Math.round((dueDay - today) / DAY_MS)),
+    overdue: dueDay < today,
     amount: Math.round(costNow(charge) * 100) / 100,
   };
 }

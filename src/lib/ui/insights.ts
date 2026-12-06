@@ -14,6 +14,7 @@ import {
   missedCharge,
   nextChargeOf,
   type DetectedCharge,
+  type NextCharge,
 } from "../health/detectedSubscriptions";
 import { upcomingCommitments, type UpcomingCommitments } from "../health/commitments";
 import { getSubscriptionStatuses, matchesSubscription } from "../health/subscriptions";
@@ -80,7 +81,7 @@ export interface InsightRow {
    * being lived in: projected from its last real charge, as the commitments
    * window projects it. Absent on every other row.
    */
-  next?: { date: Date; daysAway: number; amount: number };
+  next?: NextCharge;
 }
 
 export interface InsightsPageData {

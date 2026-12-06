@@ -1,8 +1,8 @@
 import type { RecurringCadence } from '../../types/contracts';
 import { costNow } from '../insights/recurring';
 import { round2 } from '../insights/stats';
-import { isActive, missedCharge, type DetectedSubscription } from './detectedSubscriptions';
-import { matchesSubscription, projectNextPayment } from './subscriptions';
+import { isActive, missedCharge, nextDueDate, type DetectedSubscription } from './detectedSubscriptions';
+import { matchesSubscription } from './subscriptions';
 import type { SubscriptionStatus } from './types';
 
 /**
@@ -28,8 +28,10 @@ export interface Commitment {
   amount: number;
   /** Projected charge date, UTC-pinned like every other date in the app. */
   dueDate: Date;
-  /** Whole days from `now`; 0 means today. */
+  /** Whole days from `now`; 0 means today, or already due. */
   daysAway: number;
+  /** Due before today and not posted yet, still inside the posting grace (nextDueDate). */
+  overdue: boolean;
   /**
    * The price rose recently against the price run before it (insights/
    * recurring.ts, priceRuns); `amount` is today's price either way.
@@ -104,10 +106,11 @@ export function upcomingCommitments(
     const last = new Date(`${sub.lastDate}T12:00:00Z`);
     if (Number.isNaN(last.getTime())) continue;
 
-    // Anchored on the last real charge, stepped until it lands after the start
-    // of today — so a cycle that was missed projects the FOLLOWING one rather
-    // than a date already in the past.
-    const dueDate = projectNextPayment(last, sub.cadence, null, new Date(today.getTime() - 1));
+    // Anchored on the last real charge, stepped to the billing date it is
+    // waiting on: one gone by within the posting grace and not yet posted is
+    // still due (and still in the window); one older than that projects the
+    // FOLLOWING cycle rather than a date long past.
+    const dueDate = nextDueDate(last, sub.cadence, now);
     if (dueDate.getTime() > horizon) continue;
 
     items.push({
@@ -119,6 +122,7 @@ export function upcomingCommitments(
       amount: round2(costNow(sub)),
       dueDate,
       daysAway: daysAway(dueDate),
+      overdue: startOfUtcDay(dueDate).getTime() < today.getTime(),
       priceIncreased: sub.priceIncreased,
       source: 'DETECTED',
     });
@@ -154,6 +158,7 @@ export function upcomingCommitments(
       amount: round2(raised && drift !== null ? drift.actual : sub.expectedAmount),
       dueDate: sub.nextPaymentDate,
       daysAway: daysAway(sub.nextPaymentDate),
+      overdue: false,
       priceIncreased: raised,
       source: 'REGISTERED',
     });

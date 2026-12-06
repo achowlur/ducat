@@ -302,4 +302,9 @@
     min-height: 44px;
     min-width: 44px;
   }
+  /* A row laid out as a grid (Overview's ring legend) borrows only the
+     height: inline-flex would collapse its columns into one run of text. */
+  .tap44.grid {
+    display: grid;
+  }
 }
