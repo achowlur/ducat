@@ -63,6 +63,10 @@ anything below; several entries record "tried and failed, don't retry".
   so nothing is lost.
 - Category DRIFT is measured NET of that period's one-offs in the category —
   a one-off is scored once, never annualised as a trend.
+- A drift is news only at DRIFT_MIN_DELTA ($25) AND DRIFT_MIN_SHARE (10%)
+  of its baseline, never on MIN_STAKE's annualised figure alone.
+- A charge due and not yet posted stays the NEXT charge (overdue) for
+  DUE_GRACE_DAYS (the posting lag) before rolling a cycle (nextDueDate).
 - Baselines are RECENT, never all history: drift against a category's last
   12 periods with spending, the pace call against the LAST 6 COMPARABLE
   MONTHS (BAND_MONTHS, isComparableBaseline, never back-filled from older

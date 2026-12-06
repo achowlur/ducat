@@ -1,5 +1,9 @@
 import type { ProviderId, ProviderTrustCard } from './types';
 import { FRED_SERIES_ID, FRED_SERIES_TITLE } from '../rates/mortgageRate';
+import { shortDateYear } from '../ui/format';
+
+/** The day of the MX upstream incident the SimpleFIN card cites, printed through shortDateYear. */
+const MX_INCIDENT = new Date('2025-05-28T12:00:00Z');
 
 /**
  * Every third-party data provider the app can use, with standing risk
@@ -20,7 +24,7 @@ export const PROVIDER_TRUST_CARDS: Record<ProviderId, ProviderTrustCard> = {
       'Your bank → MX (upstream aggregator) → SimpleFIN Bridge → this app (read-only feed). ' +
       'Bank credentials live only in the aggregator\'s hosted flow, never in this app.',
     residualRisks: [
-      'MX-level bugs (like the 2025-05-28 incident) can corrupt or stall the feed. Rare, but it has happened, and this app sees only the symptoms: stale balances and transaction gaps.',
+      `MX-level bugs (like the ${shortDateYear(MX_INCIDENT)} incident) can corrupt or stall the feed. Rare, but it has happened, and this app sees only the symptoms: stale balances and transaction gaps.`,
       'Key-person risk: SimpleFIN Bridge is maintained by one person (Matt Haggard). If maintenance stops the service degrades; exposure is capped at read-only data and ~$15/yr.',
       'Your transaction history exists on MX\'s and SimpleFIN\'s servers at all times, as with any aggregator, Plaid included.',
     ],

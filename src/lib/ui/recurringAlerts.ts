@@ -22,6 +22,8 @@ export interface RecurringAlert {
   stake: number;
   /** Days to the next charge, for a price rise; null for a missed charge, which has none due. */
   daysAway: number | null;
+  /** A price rise whose next charge is due and not posted yet (daysAway 0). */
+  overdue?: boolean;
   /** The plan's last charge ("2026-10-03"): a newer one is new data about it. */
   lastDate: string;
   /** Not split: the day of the bill it is about. */
@@ -49,7 +51,8 @@ export function linkRepaymentsHref(billDate: string): string {
   return `/transactions?flow=INFLOW&period=${billDate.slice(0, 7)}..${to}`;
 }
 
-function renews(days: number, date: Date): string {
+function renews(days: number, date: Date, overdue: boolean): string {
+  if (overdue) return `Due ${shortDate(date)}, not posted yet`;
   if (days === 0) return "Renews today";
   if (days === 1) return "Renews in 1 day";
   return days <= 45 ? `Renews in ${days} days` : `Renews ${shortDate(date)}`;
@@ -99,13 +102,14 @@ export function recurringAlerts(
         plan: plan.merchant,
         kind: "Price up",
         text: `${name} rose ${percent !== null && percent >= 1 ? `${percent}% ` : ""}to ${money(now$)}`,
-        detail: renews(next.daysAway, next.date),
+        detail: renews(next.daysAway, next.date, next.overdue),
         actions: [
           { label: "Keep", choice: "keep" },
           { label: "Cancelled", choice: "cancel" },
         ],
         stake,
         daysAway: next.daysAway,
+        ...(next.overdue ? { overdue: true } : {}),
         lastDate: plan.lastDate,
       });
     }

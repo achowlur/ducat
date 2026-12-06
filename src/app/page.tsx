@@ -377,7 +377,7 @@ async function renderOverview() {
           {hiddenCount > 0 && (
             <p className="mt-1.5 text-[0.72rem] text-faint">
               {hiddenCount === 1 ? "1 account is" : `${hiddenCount} accounts are`} hidden and still counted in net worth.{" "}
-              <Link href="/accounts" className="text-acc hover:underline">
+              <Link href="/accounts" className="tap44 text-acc hover:underline">
                 Show on Accounts
               </Link>
             </p>
@@ -434,14 +434,16 @@ async function renderOverview() {
                   eight rows rounded one by one can print a legend summing to
                   101%. The name column flexes and truncates, so a long
                   category name costs its own tail, never a figure. */}
-              <div className="grid w-full max-w-[380px] gap-1.5 font-money text-[0.78rem] tabular xl:w-auto xl:min-w-0 xl:flex-1">
+              {/* Below md each row is a 44px tap target (.tap44, keeping its
+                  grid), so the rows close up instead of adding a gap to it. */}
+              <div className="grid w-full max-w-[380px] gap-1.5 font-money text-[0.78rem] tabular max-md:gap-0 xl:w-auto xl:min-w-0 xl:flex-1">
                 {(() => {
                   const pct = wholePercents(data.donut.slices.map((s) => s.share));
                   return data.donut.slices.map((s, i) => (
                     <Link
                       key={s.label}
                       href={transactionsHref(s.categoryIds, data.currentPeriod, "SPENDING")}
-                      className="grid grid-cols-[11px_minmax(0,1fr)_76px_34px] items-center gap-1.5 rounded-[2px] hover:bg-chip"
+                      className="tap44 grid grid-cols-[11px_minmax(0,1fr)_76px_34px] items-center gap-1.5 rounded-[2px] hover:bg-chip"
                       aria-label={
                         s.isOther
                           ? `View the ${s.categoryIds.length} categories in Other`

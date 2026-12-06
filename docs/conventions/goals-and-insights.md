@@ -920,3 +920,21 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   takes shownGoals: /insights, house readiness (which needs a shown goal to
   be its fund, so it goes with it), Overview's "Do this next" and the
   recap. The Goals section names hidden goals on one line, each with Show.
+- A DUE CHARGE STAYS DUE THROUGH THE POSTING LAG (2026-12-06). The next
+  charge was stepped past yesterday, so a monthly plan due on a Saturday
+  the 5th that the bank had not posted by Sunday the 6th read as "next: the
+  5th of next month" and left the next 30 days' total, the pace's committed
+  rest of the month and Overview's nudge. Now nextDueDate keeps a billing
+  date gone by within DUE_GRACE_DAYS (POSTING_LAG_DAYS, 3) as the next
+  charge, flagged overdue ("due Dec 5, not posted yet"), and only then rolls
+  to the following cycle; it always steps at least once past the last
+  charge, so one posted today is never its own next one. MISSED still
+  outranks it once the account's records run past the longest gap.
+
+- DRIFT NEEDS A MATERIAL RISE BOTH WAYS (2026-12-06). CATEGORY_DRIFT took
+  any rise over the baseline, gated only by MIN_STAKE on the ANNUALISED
+  figure, so a rent category up a few dollars (about $78/yr) was flagged.
+  A rise now needs DRIFT_MIN_DELTA ($25) over the baseline AND
+  DRIFT_MIN_SHARE (10%) of it: a dollar floor alone flags a big category's
+  wobble, a share alone a small category's pocket change. Invented, from
+  the tests: $1,406.50 on a $1,400 baseline is quiet, $520 on $400 is drift.
