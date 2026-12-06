@@ -485,7 +485,7 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   (21:00, 13 hours) would have broken again within three months as Chase
   crept toward it. Over every stamp since September each institution's gap
   to its next refresh had a median of 23.9 to 24.0 hours and a 90th
-  percentile of 24.05 to 24.35, about 94% of gaps inside 22 to 26 hours; the
+  percentile of about 24.1 to 24.4 hours, about 94% of gaps inside 22 to 26 hours; the
   rest were missed days (the bridge returned the same day-old balances to
   three nightly runs in a row in early December, every run logged ok with no
   feed error, and a manual sync later in the day got fresh ones). So the

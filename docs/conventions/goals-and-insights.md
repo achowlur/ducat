@@ -937,4 +937,4 @@ contract: rule line in CLAUDE.md, evidence here, never both in one place.
   A rise now needs DRIFT_MIN_DELTA ($25) over the baseline AND
   DRIFT_MIN_SHARE (10%) of it: a dollar floor alone flags a big category's
   wobble, a share alone a small category's pocket change. Invented, from
-  the tests: $1,406.50 on a $1,400 baseline is quiet, $520 on $400 is drift.
+  the tests: $2,156.50 on a $2,150 baseline is quiet, $520 on $400 is drift.

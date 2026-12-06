@@ -23,7 +23,7 @@ import { ignoredFeedAccounts } from './combine';
 
 /** How often the aggregator refreshes an institution. Measured median 23.9 to 24.0 hours. */
 export const PUBLISH_CYCLE_MS = 24 * 3_600_000;
-/** Past the predicted refresh before a check calls it due; the measured 90th percentile is 24.35 hours. */
+/** Past the predicted refresh before a check calls it due; the measured 90th percentile is about 24.4 hours. */
 export const DUE_MARGIN_MS = 20 * 60_000;
 /**
  * An institution silent for longer than this is not predicted at all: it is

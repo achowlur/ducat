@@ -177,10 +177,10 @@ describe('computeDigest', () => {
     // $6.50 a month is $78/yr, over MIN_STAKE, but it is neither $25 nor 10%.
     const items = computeDigest({
       ...base,
-      spending: spending([{ name: 'Rent & Housing', spending: 1406.5 }]),
+      spending: spending([{ name: 'Rent & Housing', spending: 2156.5 }]),
       priorSpending: [
-        spending([{ name: 'Rent & Housing', spending: 1400 }]),
-        spending([{ name: 'Rent & Housing', spending: 1400 }]),
+        spending([{ name: 'Rent & Housing', spending: 2150 }]),
+        spending([{ name: 'Rent & Housing', spending: 2150 }]),
       ],
     });
     expect(items).toEqual([]);
